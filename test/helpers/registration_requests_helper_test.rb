@@ -1,6 +1,9 @@
 require "test_helper"
 
 class RegistrationRequestsHelperTest < ActionView::TestCase
+  # The views have every helper; the link styling comes from this one.
+  include ButtonHelper
+
   # The phrase is rendered server-side so it is right without JavaScript; the
   # machine-readable datetime is what lets the browser keep it right.
   test "a past time reads as ago, and carries the instant it means" do
@@ -74,6 +77,21 @@ class RegistrationRequestsHelperTest < ActionView::TestCase
 
   test "a reason with nothing distinctive gets no search links" do
     assert_empty reason_search_links(RegistrationRequest.new(invite_request: "I want to join"))
+  end
+
+  test "a similar reason's matches link to their requests, rejected ones marked" do
+    html = to_sentence(similar_reason_matches("requests" => [
+      { "id" => 7, "username" => "zobanyh", "rejected" => true },
+      { "id" => 8, "username" => "<b>x</b>", "rejected" => false }
+    ]))
+
+    assert_includes html, %(href="#{registration_request_path(7)}")
+    assert_includes html, ">@zobanyh</a> – rejected"
+    assert_includes html, "@&lt;b&gt;x&lt;/b&gt;</a>"
+  end
+
+  test "a similar reason flag from before the links names usernames only" do
+    assert_equal [ "@zobanyh" ], similar_reason_matches("usernames" => [ "zobanyh" ])
   end
 
   test "a malformed email domain never lands in a research link" do

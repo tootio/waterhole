@@ -7,6 +7,21 @@ import { Controller } from "@hotwired/stimulus"
 export default class extends Controller {
   static targets = ["dialog", "content", "title"]
 
+  // Leaving the page with the dialog open -- a link inside it, such as a flag's
+  // link to another request -- would cache the page that way, and Back would
+  // bring the dialog back open, without its backdrop and still showing what it
+  // showed. So it is closed and emptied first, as dropdowns are.
+  connect() {
+    this.onLeave = () => { this.close(); this.clear() }
+    document.addEventListener("turbo:before-cache", this.onLeave)
+    window.addEventListener("pagehide", this.onLeave)
+  }
+
+  disconnect() {
+    document.removeEventListener("turbo:before-cache", this.onLeave)
+    window.removeEventListener("pagehide", this.onLeave)
+  }
+
   async open(event) {
     event.preventDefault()
 

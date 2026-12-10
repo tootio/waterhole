@@ -52,6 +52,30 @@ class RegistrationRequestsHelperTest < ActionView::TestCase
     assert links.all? { |_, url| url.start_with?("https://") && url.include?("inqdryer.com") }
   end
 
+  test "a join reason is searched for as a quoted phrase on each engine, Google first" do
+    request = RegistrationRequest.new(invite_request: "I mostly shoot abandoned railway stations & brutalist housing estates.")
+    links = reason_search_links(request)
+    phrase = "I mostly shoot abandoned railway stations & brutalist housing estates"
+
+    assert_equal [ phrase ], links.keys
+    query = "%22I%20mostly%20shoot%20abandoned%20railway%20stations%20%26%20brutalist%20housing%20estates%22"
+    assert_equal [ "Google", "https://www.google.com/search?q=#{query}&udm=14" ], links[phrase].first
+    assert_equal %w[Google Bing DuckDuckGo Brave\ Search Startpage Yandex], links[phrase].map(&:first)
+  end
+
+  test "reason searches leave out AI answers where the engine allows it" do
+    links = reason_search_links(RegistrationRequest.new(invite_request: "I mostly shoot abandoned railway stations and brutalist housing estates.")).values.first.to_h
+
+    assert_includes links["Google"], "&udm=14"
+    assert links["Bing"].end_with?("%22%20-ai")
+    assert links["DuckDuckGo"].start_with?("https://noai.duckduckgo.com/?q=%22")
+    assert_includes links["Brave Search"], "&summary=0"
+  end
+
+  test "a reason with nothing distinctive gets no search links" do
+    assert_empty reason_search_links(RegistrationRequest.new(invite_request: "I want to join"))
+  end
+
   test "a malformed email domain never lands in a research link" do
     assert_empty email_domain_research_links(RegistrationRequest.new(email_domain: "evil.com/../../x?y"))
     assert_empty email_domain_research_links(RegistrationRequest.new(email_domain: nil))

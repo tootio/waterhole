@@ -52,6 +52,13 @@ en:
         email addresses, phone numbers or hashtags. That is how SEO and gambling spam
         looks, pasted in to get a profile that links back to a website. A genuine
         applicant may mention a website or a hashtag, but rarely all of these."
+    truncated_reason:
+      label: "Cut-off reason"
+      help: "The join reason fills Mastodon's 420-character limit exactly and stops
+        mid-sentence, as if a longer text was pasted in and cut off by the form.
+        Signup scripts often paste a bio copied from someone else's profile: search
+        the web for a phrase from it. A wordy applicant can run into the limit
+        while typing too, so this is a hint, not a verdict."
     ai_bot:
       label: "AI bot"
       help: "The address belongs to a mailbox service built for AI agents and other

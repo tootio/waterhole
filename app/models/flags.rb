@@ -19,6 +19,7 @@ module Flags
       Flags::Reapplication,
       Flags::KeywordHit,
       Flags::ContactListing,
+      Flags::TruncatedReason,
       Flags::EmailActiveElsewhere,
       Flags::IpActiveElsewhere,
       Flags::SimilarReason,

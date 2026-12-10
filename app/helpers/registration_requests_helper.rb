@@ -83,6 +83,19 @@ module RegistrationRequestsHelper
     end
   end
 
+  # The own queue's matches named in a Similar reason flag, each linked to its
+  # request -- keeping the queue's filters, as the queue's own links do -- and
+  # marked if it was rejected. A flag computed before the links were stored
+  # has usernames only, until its next recompute.
+  def similar_reason_matches(details)
+    matches = details["requests"].to_a.map do |match|
+      link = link_to("@#{match["username"]}", registration_request_path(match["id"], params.permit(*FILTER_PARAMS)),
+        class: "underline hover:no-underline rounded #{focus_ring_classes}")
+      match["rejected"] ? safe_join([ link, " – rejected" ]) : link
+    end
+    matches.presence || details["usernames"].to_a.map { "@#{it}" }
+  end
+
   # Host names and addresses, comma-separated, wrapping only between entries:
   # broken mid-name, "aspmx.l.google.co" reads as a host of its own. An entry
   # longer than the whole line still breaks rather than overflowing. The comma

@@ -218,8 +218,9 @@ en:
         or more other requests. Coordinated or scripted signups often reuse the
         same or templated wording, which is what this flag looks for. A single
         match on this instance is informational, since two people can write the
-        same thing; several matches, or one on another participating instance, is
-        a warning."
+        same thing; several matches, one on another participating instance, or one
+        that was already rejected here, is a warning. Matches on this instance are
+        linked, so you can compare them side by side."
     signup_burst:
       label: "Signup burst"
       help: "A cluster of signups arrived within a short window of each other, from

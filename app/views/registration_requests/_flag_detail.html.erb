@@ -30,9 +30,12 @@
 <%- when "email_active_elsewhere" -%>
   also active on <%= d["instances"].to_a.to_sentence.presence || pluralize(d["count"].to_i, "other instance") %>
 <%- when "similar_reason" -%>
-  <%# Usernames from this instance only; elsewhere, just the domain. %>
-  <%- where = [ d["usernames"].to_a.map { "@#{it}" }.to_sentence.presence, d["instances"].to_a.presence && "on #{d["instances"].to_a.to_sentence}" ].compact -%>
-  join reason nearly identical to <%= d["capped"] ? "#{d["count"]}+ requests" : pluralize(d["count"].to_i, "other request") %><%= " (#{where.join("; ")})" if where.any? %>
+  <%# Requests from this instance only, linked, rejected ones marked; elsewhere,
+      just the domain. The rejections are counted only where the list can't
+      show them all. %>
+  <%- where = [ to_sentence(similar_reason_matches(d)).presence, d["instances"].to_a.presence && "on #{d["instances"].to_a.to_sentence}" ].compact -%>
+  <%- unlisted = d["rejected"].to_i > d["requests"].to_a.count { it["rejected"] } -%>
+  join reason nearly identical to <%= d["capped"] ? "#{d["count"]}+ requests" : pluralize(d["count"].to_i, "other request") %><%= ", #{d["rejected"]}#{"+" if d["capped"]} already rejected here" if unlisted %><% if where.any? %> (<%= safe_join(where, "; ") %>)<% end %>
 <%- when "signup_burst" -%>
   <%- domain, pattern, locale = d["shape"].to_s.split(" ", 3) -%>
   <%= d["count"] %> signups within <%= d["window_minutes"] %> minutes of each other from <%= d["networks"] %> different networks, all <%= domain %> addresses with usernames shaped like <%= pattern %><%= " and locale #{locale}" unless locale == "-" %><%= " (also on #{d["instances"].to_a.to_sentence})" if d["instances"].to_a.any? %>

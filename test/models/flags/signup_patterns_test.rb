@@ -100,7 +100,7 @@ class Flags::SignupPatternsTest < ActiveSupport::TestCase
     found = flag(here, "similar_reason")
     assert_equal "warning", found.severity, "several matches is the pattern of a farm"
     assert_equal 2, found.details["count"]
-    assert_equal [ local.username ], found.details["usernames"]
+    assert_equal [ { "id" => local.id, "username" => "marco", "rejected" => false } ], found.details["requests"]
     assert_equal [ "beta.example" ], found.details["instances"]
   end
 
@@ -117,6 +117,55 @@ class Flags::SignupPatternsTest < ActiveSupport::TestCase
 
     found = flag(here, "similar_reason")
     assert_equal "warning", found.severity
+    assert_equal [ "beta.example" ], found.details["instances"]
+  end
+
+  test "a single match already rejected here is a warning" do
+    here = signup(@alpha, 1, reason: format(FARM_TEMPLATE, "Anna"))
+    rejected = signup(@alpha, 2, reason: format(FARM_TEMPLATE, "Marco"), username: "marco")
+    rejected.update!(status: "rejected_elsewhere")
+
+    found = flag(here, "similar_reason")
+    assert_equal "warning", found.severity
+    assert_equal 1, found.details["rejected"]
+    assert_equal [ { "id" => rejected.id, "username" => "marco", "rejected" => true } ], found.details["requests"]
+  end
+
+  test "rejected matches lead the list, even signed up earlier" do
+    here = signup(@alpha, 1, reason: format(FARM_TEMPLATE, "Anna"))
+    rejected = signup(@alpha, 2, reason: format(FARM_TEMPLATE, "Marco"), at: 1.hour.ago)
+    rejected.update!(status: "rejected")
+    pending = signup(@alpha, 3, reason: format(FARM_TEMPLATE, "Jo"), at: 1.minute.from_now)
+
+    assert_equal [ rejected.id, pending.id ], flag(here, "similar_reason").details["requests"].pluck("id")
+  end
+
+  test "a decision's fan-out reaches pending requests before decided ones" do
+    rejected = signup(@alpha, 1, reason: format(FARM_TEMPLATE, "Anna"))
+    decided = signup(@alpha, 2, reason: format(FARM_TEMPLATE, "Marco"), at: 1.minute.from_now)
+    decided.update!(status: "rejected")
+    pending = signup(@alpha, 3, reason: format(FARM_TEMPLATE, "Jo"), at: 1.hour.ago)
+
+    assert_equal [ pending.id, decided.id ], Flags::SimilarReason.counterparts(rejected).map(&:id)
+  end
+
+  test "rejecting a match escalates the requests that resemble it" do
+    here  = signup(@alpha, 1, reason: format(FARM_TEMPLATE, "Anna"))
+    other = signup(@alpha, 2, reason: format(FARM_TEMPLATE, "Marco"))
+    assert_equal "info", flag(here, "similar_reason").severity
+
+    perform_enqueued_jobs { other.update!(status: "rejected") }
+
+    assert_equal "warning", here.reload.flags.find_by(rule: "similar_reason").severity
+  end
+
+  test "another instance's decision is never disclosed" do
+    here = signup(@alpha, 1, reason: format(FARM_TEMPLATE, "Anna"))
+    signup(@beta, 2, reason: format(FARM_TEMPLATE, "Marco")).update!(status: "rejected")
+
+    found = flag(here, "similar_reason")
+    assert_equal 0, found.details["rejected"]
+    assert_empty found.details["requests"]
     assert_equal [ "beta.example" ], found.details["instances"]
   end
 

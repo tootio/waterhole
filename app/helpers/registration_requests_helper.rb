@@ -55,6 +55,17 @@ module RegistrationRequestsHelper
     ]
   end
 
+  # Host names and addresses, comma-separated, wrapping only between entries:
+  # broken mid-name, "aspmx.l.google.co" reads as a host of its own. An entry
+  # longer than the whole line still breaks rather than overflowing. The comma
+  # goes inside its entry: after an inline-block, a line may break before it.
+  def unbroken_list(values)
+    values = values.to_a
+    safe_join(values.each_with_index.map do |value, i|
+      tag.span(i < values.size - 1 ? "#{value}," : value, class: "inline-block max-w-full break-all")
+    end, " ")
+  end
+
   # Public databases to look the signup network up in, grouped by what they are
   # keyed on: { "IP address" => [[label, url], ...], "AS…" => ..., country => ... }.
   # The address is re-parsed rather than interpolated as stored, so only a

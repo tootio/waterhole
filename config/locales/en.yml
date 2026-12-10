@@ -40,6 +40,18 @@ en:
         exit or relay node. Tor use isn't inherently suspicious, but it does make
         it much harder to tell repeat or automated signups apart from genuine new
         applicants."
+    email_country_mismatch:
+      label: "Email country ≠ IP"
+      help: "The email address is under a country's domain (such as .de or .br) and
+        the signup came from a different country. People travel, live abroad and use
+        VPNs, so this means little on its own. Next to other flags it can point to a
+        bought or borrowed address, such as a school account used from elsewhere."
+    contact_listing:
+      label: "Reads like an ad"
+      help: "The join reason holds several kinds of contact details at once: links,
+        email addresses, phone numbers or hashtags. That is how SEO and gambling spam
+        looks, pasted in to get a profile that links back to a website. A genuine
+        applicant may mention a website or a hashtag, but rarely all of these."
     ai_bot:
       label: "AI bot"
       help: "The address belongs to a mailbox service built for AI agents and other

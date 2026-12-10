@@ -14,6 +14,11 @@
   <%= d["org"].presence || "AS#{d["asn"]}" %><%= " (AS#{d["asn"]})" if d["org"].present? %>
   <%= "— matched on the organisation name" if d["matched"] == "keyword" %>
   <%= "· data #{d["data_age_days"]} days old" if d["data_age_days"].to_i > 30 %>
+<%- when "contact_listing" -%>
+  <%- names = { "link" => "a link", "email" => "an email address", "phone" => "a phone number", "hashtag" => "hashtags" } -%>
+  join reason lists <%= d["kinds"].to_a.map { names.fetch(it, it) }.to_sentence %><%= " · gives a different email: #{d["other_emails"].to_a.join(", ")}" if d["other_emails"].to_a.any? %>
+<%- when "email_country_mismatch" -%>
+  .<%= d["tld"] %> address (<%= Ip::Countries.name_for(d["email_country"]) || d["email_country"] %>), signed up from <%= Ip::Countries.name_for(d["ip_country"]) || d["ip_country"] %>
 <%- when "tor_relay" -%>
   signed up from the address of a running Tor relay (list: <%= d["source"] %>)
 <%- when "ip_active_elsewhere" -%>

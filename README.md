@@ -21,7 +21,8 @@ Mastodon instances that approve their signups by hand: each instance is a herd.
   * throwaway addresses
   * who receives the address's mail: inboxes built for AI agents or software tests, disposable mail services, Amazon SES inbound, and the big mail providers
   * datacenter networks
-  * templated reasons for joining
+  * templated reasons for joining, and reasons that read like an ad (links, email addresses, phone numbers and hashtags at once)
+  * an email address under one country's domain used from another country
   * bursts of look-alike signups
   * reapplications (remembered for the retention period, 90 days by default)
 * **Network details** for the signup IP: country, network (ASN), iCloud Private Relay, and Tor relays.

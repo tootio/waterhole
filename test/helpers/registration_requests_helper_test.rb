@@ -77,4 +77,12 @@ class RegistrationRequestsHelperTest < ActionView::TestCase
     assert_nil Ip::Countries.flag_for("XK")
     assert_nil Ip::Countries.flag_for("")
   end
+
+  test "a list of hosts wraps between entries, never inside one" do
+    html = unbroken_list([ "aspmx.l.google.com", "alt1.aspmx.l.google.com" ])
+
+    assert_dom_equal %(<span class="inline-block max-w-full break-all">aspmx.l.google.com,</span> ) +
+      %(<span class="inline-block max-w-full break-all">alt1.aspmx.l.google.com</span>), html
+    assert_equal "", unbroken_list(nil)
+  end
 end

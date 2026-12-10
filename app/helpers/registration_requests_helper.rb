@@ -55,6 +55,34 @@ module RegistrationRequestsHelper
     ]
   end
 
+  # Search engines to find where a join reason was copied from, by an exact
+  # phrase (ReasonSnippets): { phrase => [[label, url], ...] }. Nothing is
+  # sent anywhere until a moderator clicks a link.
+  #
+  # Each engine's way of leaving out AI answers, where it has one: the question
+  # is where the text came from, not a summary saying it reads like a fine bio.
+  # %{q} is the quoted phrase, URL-encoded; substituted rather than formatted,
+  # since the templates hold percent-escapes of their own.
+  REASON_SEARCH_ENGINES = [
+    # udm=14: the plain "Web" results, without AI Overviews or other panels.
+    [ "Google", "https://www.google.com/search?q=%{q}&udm=14" ],
+    # No URL parameter: Microsoft's off switch is "-ai" in the query itself.
+    [ "Bing", "https://www.bing.com/search?q=%{q}%20-ai" ],
+    # DuckDuckGo's own AI-free search: no Search Assist, Duck.ai or AI images.
+    [ "DuckDuckGo", "https://noai.duckduckgo.com/?q=%{q}" ],
+    # summary=0: no AI summary. Undocumented, so it may stop working quietly.
+    [ "Brave Search", "https://search.brave.com/search?q=%{q}&summary=0" ],
+    [ "Startpage", "https://www.startpage.com/sp/search?query=%{q}" ],
+    [ "Yandex", "https://yandex.com/search/?text=%{q}" ]
+  ].freeze
+
+  def reason_search_links(registration_request)
+    ReasonSnippets.call(registration_request.invite_request).index_with do |phrase|
+      q = ERB::Util.url_encode(%("#{phrase}"))
+      REASON_SEARCH_ENGINES.map { |label, template| [ label, template.sub("%{q}") { q } ] }
+    end
+  end
+
   # Host names and addresses, comma-separated, wrapping only between entries:
   # broken mid-name, "aspmx.l.google.co" reads as a host of its own. An entry
   # longer than the whole line still breaks rather than overflowing. The comma

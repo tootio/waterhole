@@ -14,6 +14,13 @@ class Flags::TruncatedReasonTest < ActiveSupport::TestCase
   # Words to exactly `length` characters, the last one cut wherever it falls.
   def filler(length) = ("I post about birds and old trains and the weather here " * 20)[0, length]
 
+  # Words with å, ä and ö, two bytes each in UTF-8.
+  SWEDISH = "Jag fiskar öring i älven, fotograferar fåglar på ön och skriver om väder och vår. " * 10
+
+  # The longest prefix of `text` within `bytes` bytes, as a script cutting by
+  # bytes leaves it: a character the cut lands inside is dropped.
+  def bytes_cut(text, bytes) = text.byteslice(0, bytes).scrub("")
+
   test "a bio pasted in and cut off at the limit is noted, as info, with its last words" do
     bio = <<~TEXT.squish
       Neurodivergent AntiTheist GenX AnimalLover with severe CPTSD . I have good and
@@ -26,7 +33,7 @@ class Flags::TruncatedReasonTest < ActiveSupport::TestCase
     flag = flag_for(bio[0, LIMIT])
 
     assert_equal "info", flag.severity
-    assert_equal({ "length" => LIMIT, "limit" => LIMIT, "ending" => "pride in myself an" }, flag.details)
+    assert_equal({ "length" => LIMIT, "limit" => LIMIT, "unit" => "characters", "ending" => "pride in myself an" }, flag.details)
   end
 
   test "a reason that lost the space it was cut after still counts" do
@@ -55,6 +62,39 @@ class Flags::TruncatedReasonTest < ActiveSupport::TestCase
     flag = flag_for(text)
 
     assert_equal text.last(Flags::TruncatedReason::ENDING_CHARS), flag.details["ending"]
+  end
+
+  test "a reason a script cut at 420 bytes is noted too, a few characters short of the limit" do
+    text = bytes_cut(SWEDISH, LIMIT)
+    assert_operator text.length, :<, LIMIT - 10
+
+    flag = flag_for(text)
+    assert_equal "bytes", flag.details["unit"]
+    assert_equal LIMIT, flag.details["length"]
+  end
+
+  test "a cut by bytes inside a character still counts" do
+    text = bytes_cut("ö" * 300, LIMIT - 1)
+    assert_equal LIMIT - 2, text.bytesize
+
+    assert flag_for(text)
+  end
+
+  test "the form's cut is counted in characters, accented letters or not" do
+    assert_equal "characters", flag_for(filler(LIMIT)).details["unit"]
+    assert_equal "characters", flag_for(SWEDISH[0, LIMIT].sub(/[.\s]+\z/, "x")).details["unit"]
+  end
+
+  test "a script's cut counts the line breaks it sent" do
+    lines = SWEDISH.split.each_slice(3).map { it.join(" ") }.join("\r\n")
+    text = bytes_cut(lines, LIMIT).sub(/[.,\s]+\z/, "")
+    assert_operator text.gsub("\r\n", "\n").bytesize, :<, LIMIT - Flags::TruncatedReason::BYTE_SLACK
+
+    assert_equal "bytes", flag_for(text).details["unit"]
+  end
+
+  test "a reason of plain ASCII a few characters short of the limit is not flagged" do
+    assert_nil flag_for(filler(LIMIT - 3))
   end
 
   test "a reason below the limit is not flagged, however it ends" do

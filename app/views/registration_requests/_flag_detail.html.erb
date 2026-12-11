@@ -18,7 +18,7 @@
   <%- names = { "link" => "a link", "email" => "an email address", "phone" => "a phone number", "hashtag" => "hashtags" } -%>
   join reason lists <%= d["kinds"].to_a.map { names.fetch(it, it) }.to_sentence %><%= " · gives a different email: #{d["other_emails"].to_a.join(", ")}" if d["other_emails"].to_a.any? %>
 <%- when "truncated_reason" -%>
-  join reason stops mid-sentence at the <%= d["limit"] %>-character limit (“…<%= d["ending"] %>”)
+  join reason stops mid-sentence at the <%= d["limit"] %>-<%= d["unit"] == "bytes" ? "byte" : "character" %> limit (“…<%= d["ending"] %>”)
 <%- when "email_country_mismatch" -%>
   .<%= d["tld"] %> address (<%= Ip::Countries.name_for(d["email_country"]) || d["email_country"] %>), signed up from <%= Ip::Countries.name_for(d["ip_country"]) || d["ip_country"] %>
 <%- when "tor_relay" -%>

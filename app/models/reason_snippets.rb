@@ -52,8 +52,10 @@ module ReasonSnippets
   # Up to `limit` phrases, the most distinctive first, each from a different
   # sentence. Empty when nothing is long enough to be worth a search.
   def call(text, limit: 2)
+    # Before line breaks are normalised: a script's cut counts them as sent.
+    cut = Flags::TruncatedReason.cut_off?(text)
     text = text.to_s.gsub("\r\n", "\n")
-    text = without_cut_word(text) if Flags::TruncatedReason.cut_off?(text)
+    text = without_cut_word(text) if cut
 
     text.split(SENTENCE).filter_map { best_in(it) }.select { |_, score| score >= MIN_SCORE }
       .sort_by.with_index { |(_, score), i| [ -score, i ] }

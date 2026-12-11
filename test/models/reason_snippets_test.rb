@@ -32,6 +32,15 @@ class ReasonSnippetsTest < ActiveSupport::TestCase
     assert ReasonSnippets.call(cut, limit: 10).none? { it.end_with?(" an") }
   end
 
+  test "a word cut off by a script counting bytes is not searched for, line breaks and all" do
+    limit = Flags::TruncatedReason::LIMIT
+    list = ("Fiske\r\nFåglar\r\nVäder\r\n" * 30).byteslice(0, limit - 58).sub(/[^\n]*\z/, "")
+    cut = "#{list}Jag fotograferar strömstararna vid Skellefteälvens forsar varje vår".byteslice(0, limit)
+    assert_operator cut.gsub("\r\n", "\n").bytesize, :<, limit - Flags::TruncatedReason::BYTE_SLACK
+
+    assert_equal [ "Jag fotograferar strömstararna vid Skellefteälvens" ], ReasonSnippets.call(cut)
+  end
+
   test "stock join wording and short reasons are not worth a search" do
     assert_empty ReasonSnippets.call("Hi! I would like to join this community because I love Mastodon and want to find nice people here.")
     assert_empty ReasonSnippets.call("Photographer, Leipzig.")

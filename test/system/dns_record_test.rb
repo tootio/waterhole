@@ -28,7 +28,7 @@ class DnsRecordTest < ApplicationSystemTestCase
     suggestion = DnsAllowlist.suggestion("newcomer.example", **expected)
     assert_selector "pre code", text: suggestion.record, exact_text: true
     [ suggestion.record, suggestion.value ].each do |copied|
-      assert_selector %(button[data-clipboard-value="#{copied.gsub('"', '\\"')}"])
+      assert_selector %(button[data-clipboard-value="#{copied.gsub(/["\\]/) { "\\#{it}" }}"])
     end
   end
 

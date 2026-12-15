@@ -63,6 +63,21 @@ module RegistrationRequests
     end
 
     def push
+      settle
+    # Out here, so that they cover asking about a 403 as well.
+    rescue Mastodon::Unauthorized => e
+      @moderator.invalidate_token!
+      @decision.update!(state: "failed", error_message: e.message)
+      result("unauthorized", "Your Mastodon token was rejected. Please sign in again.")
+    rescue Mastodon::ConnectionError, Mastodon::ServerError, Mastodon::RateLimited => e
+      # Transport, not judgement: keep the decision and retry in the background.
+      @decision.update!(state: "pending", error_message: e.message, attempts: @decision.attempts + 1)
+      PushDecisionJob.perform_later(@decision)
+      result("queued", "#{@request.username} queued -- Mastodon is not responding, retrying in the background.",
+        retry_after: (e.retry_after if e.is_a?(Mastodon::RateLimited)))
+    end
+
+    def settle
       client.public_send(@decision.approve? ? :approve_account : :reject_account, @request.mastodon_account_id)
 
       @decision.update!(state: "succeeded", performed_at: Time.current, attempts: @decision.attempts + 1)
@@ -82,16 +97,6 @@ module RegistrationRequests
       Rails.error.report(e, handled: true)
       @decision.update!(state: "failed", error_message: e.message)
       result("failed", "Mastodon rejected this action: #{e.message}")
-    rescue Mastodon::Unauthorized => e
-      @moderator.invalidate_token!
-      @decision.update!(state: "failed", error_message: e.message)
-      result("unauthorized", "Your Mastodon token was rejected. Please sign in again.")
-    rescue Mastodon::ConnectionError, Mastodon::ServerError, Mastodon::RateLimited => e
-      # Transport, not judgement: keep the decision and retry in the background.
-      @decision.update!(state: "pending", error_message: e.message, attempts: @decision.attempts + 1)
-      PushDecisionJob.perform_later(@decision)
-      result("queued", "#{@request.username} queued -- Mastodon is not responding, retrying in the background.",
-        retry_after: (e.retry_after if e.is_a?(Mastodon::RateLimited)))
     end
 
     def apply_outcome(outcome)

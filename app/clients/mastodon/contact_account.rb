@@ -10,7 +10,7 @@ module Mastodon
     PATH = "/api/v2/instance".freeze
     CACHE_FOR = 10.minutes
     TIMEOUT = 3 # seconds, per connect and per read
-    DEADLINE = 6 # seconds, for a server that keeps trickling
+    DEADLINE = 6 # seconds in all, for a server that keeps trickling
     MAX_BYTES = 1.megabyte
 
     Rejected = Class.new(StandardError)
@@ -27,7 +27,7 @@ module Mastodon
     def fetch(domain)
       account = JSON.parse(download("https://#{domain}#{PATH}")).dig("contact", "account", "username")
       DnsAllowlist.owner_username(account)
-    rescue Faraday::Error, SsrfGuard::BlockedHost, Rejected, JSON::ParserError, EncodingError, TypeError, NoMethodError => e
+    rescue Faraday::Error, Timeout::Error, SsrfGuard::BlockedHost, Rejected, JSON::ParserError, EncodingError, TypeError, NoMethodError => e
       # TypeError and NoMethodError: valid JSON of some other shape.
       Rails.logger.info("[waterhole] no contact account from #{domain}: #{e.class}")
       nil
@@ -35,21 +35,23 @@ module Mastodon
 
     def download(url)
       body = +"".b
-      give_up_at = now + DEADLINE
-      response = connection.get(url) do |request|
-        request.options.on_data = proc do |chunk, received|
-          raise Rejected, "too large" if received > MAX_BYTES
-          raise Rejected, "too slow" if now > give_up_at
+      # Around all of it: TIMEOUT starts anew with every byte, of the headers too.
+      response = Timeout.timeout(DEADLINE) do
+        connection.get(url) do |request|
+          request.options.on_data = proc do |chunk, received|
+            raise Rejected, "too large" if received > MAX_BYTES
 
-          body << chunk
+            body << chunk
+          end
         end
       end
       raise Rejected, "HTTP #{response.status}" unless response.status == 200
 
       body.force_encoding(Encoding::UTF_8)
-    end
+      raise Rejected, "not UTF-8" unless body.valid_encoding?
 
-    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      body
+    end
 
     def connection
       Faraday.new do |f|

@@ -10,28 +10,35 @@ module Instances
     attr_reader :submitted
 
     # submitted: what the admin entered. Blank is a choice as well: no owner.
-    def initialize(domain, admission, submitted: nil)
+    # guess: whether to ask the instance for its contact account.
+    def initialize(domain, admission, submitted: nil, guess: true)
       @domain = domain
       @admission = admission
       @submitted = submitted&.to_s
+      @guess = guess
     end
+
+    # What was entered, here or in the record, and may not be a username. Of a
+    # record, only if it isn't: the admin meant someone, and should hear that
+    # this names nobody, rather than get someone else suggested.
+    def entered = submitted || @admission.dns&.unreadable_owner
 
     # The owner the suggested record carries, or nil.
     def username
-      return DnsAllowlist.owner_username(submitted) if submitted
+      return DnsAllowlist.owner_username(entered) if entered
 
       named || (contact unless @admission.record_published?)
     end
 
     # The contact account, where it is neither chosen nor turned down.
     def offer
-      contact if username.nil? && submitted.nil?
+      contact if username.nil? && entered.nil?
     end
 
-    def invalid? = submitted.present? && username.nil?
+    def invalid? = entered.present? && username.nil?
 
     # Whether the field was filled in from the contact account.
-    def guessed? = submitted.nil? && named.nil? && username.present?
+    def guessed? = entered.nil? && named.nil? && username.present?
 
     private
 
@@ -46,7 +53,7 @@ module Instances
     def contact
       return @contact if defined?(@contact)
 
-      ask = Waterhole::Deployment.chat_bots_enabled? && !@admission.policy_refusal? &&
+      ask = @guess && Waterhole::Deployment.chat_bots_enabled? && !@admission.policy_refusal? &&
         !@admission.dns&.unreachable? && !@admission.dns&.ambiguous?
       @contact = (Mastodon::ContactAccount.username(@domain) if ask)
     end

@@ -19,6 +19,14 @@ class InstanceOwnerTest < ActiveSupport::TestCase
     end
   end
 
+  test "what isn't a username is kept to point it out" do
+    unreadable = ->(record) { DnsAllowlist.call("alpha.example", resolver: dns_records([ record ])).unreadable_owner }
+
+    assert_equal "avery@alpha.example", unreadable.(txt_record(owner: "avery@alpha.example"))
+    assert_equal "avery@alpha.example", unreadable.("v=waterhole1; host=#{Waterhole::Deployment.host}; accepted=old; owner=avery@alpha.example")
+    [ txt_record(owner: "avery"), txt_record(owner: ""), txt_record ].each { assert_nil unreadable.(it) }
+  end
+
   test "a record for another deployment names no owner here" do
     result = DnsAllowlist.call("alpha.example",
       resolver: dns_records([ txt_record, txt_record(host: "other.example", owner: "avery") ]))

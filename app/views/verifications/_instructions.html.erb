@@ -1,5 +1,5 @@
 <%= turbo_frame_tag "verification_result", target: "_top" do %>
-<div class="mt-6 space-y-4" data-controller="clipboard">
+<div class="mt-6 space-y-4" data-controller="clipboard signals-choice owner-choice">
   <% unaccepted = admission&.dns&.accepts_no_terms? %>
   <% changed = admission&.dns&.changed_documents || [] %>
   <%# Naming an owner only means something where chat bots are available. %>
@@ -39,8 +39,14 @@
   <%# Besides accepting the terms, the record carries one decision. Both
       versions of it are on the page and signals_choice shows the chosen one.
       It starts out as whatever the admin already chose, so republishing
-      never quietly changes it. %>
-  <div data-controller="signals-choice" class="space-y-4">
+      never quietly changes it.
+
+      One form around it all, so that the choice goes along when the owner step
+      loads the page anew. (Not through form="...": on pages that Turbo loads,
+      domfortify takes that attribute out.) %>
+  <%= form_with url: verification_path(anchor: "bring-your-herd"), method: :get, class: "space-y-4",
+        data: { turbo_frame: "verification_result" } do %>
+    <%= hidden_field_tag :instance_domain, domain, id: nil %>
     <div class="rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
       <h2 class="text-sm font-semibold">2. Choose whether to share signals</h2>
       <p class="mt-2 text-sm text-stone-700 dark:text-stone-300">
@@ -82,7 +88,7 @@
         <div class="inline-flex rounded border [&>label:first-child]:rounded-l [&>label:last-child]:rounded-r border-stone-300 dark:border-stone-700 text-sm">
           <% [ [ "off", "Don't share signals" ], [ "on", "Share signals" ] ].each_with_index do |(value, label), index| %>
             <label class="cursor-pointer px-3 py-1.5 hover:bg-stone-100 dark:hover:bg-stone-800 has-[:checked]:bg-stone-900 dark:has-[:checked]:bg-stone-100 has-[:checked]:text-white dark:has-[:checked]:text-stone-900 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-white dark:has-[:focus-visible]:ring-offset-stone-900 has-[:focus-visible]:ring-stone-900 dark:has-[:focus-visible]:ring-stone-100 <%= "border-l border-stone-300 dark:border-stone-700" if index.positive? %>">
-              <input type="radio" name="signals" value="<%= value %>" class="sr-only" form="owner_form"
+              <input type="radio" name="signals" value="<%= value %>" class="sr-only"
                      data-action="change->signals-choice#choose" <%= "checked" if (value == "on") == signals %>>
               <%= label %>
             </label>
@@ -95,14 +101,21 @@
 
     <div class="rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
       <h2 class="text-sm font-semibold"><%= owner_step ? 4 : 3 %>. Publish this TXT record</h2>
+      <%# Whoever sent the admin here may have put other choices in the link. %>
+      <% if admission&.record_published? %>
+        <p class="mt-2 text-sm text-stone-700 dark:text-stone-300">
+          The one you publish now <%= admission.dns.signals ? "shares" : "does not share" %> signals<% if owner_step %>
+          and names <%= admission.dns.owner ? "@#{admission.dns.owner}" : "nobody" %> as owner<%= " (“#{admission.dns.unreadable_owner.truncate(60)}” is not a username)" if admission.dns.unreadable_owner %><% end %>.
+        </p>
+      <% end %>
       <% { "off" => false, "on" => true }.each do |value, on| %>
         <% suggestion = DnsAllowlist.suggestion(domain, signals: on, owner: owner.username) %>
         <div data-signals-choice-target="variant" data-signals="<%= value %>" <%= "hidden" unless on == signals %>>
-          <pre class="mt-3 overflow-x-auto rounded bg-stone-900 dark:bg-stone-950 dark:ring-1 dark:ring-stone-800 p-3 text-xs text-stone-100 dark:text-stone-200"><code><%= suggestion.record %></code></pre>
+          <pre class="mt-3 overflow-x-auto rounded bg-stone-900 dark:bg-stone-950 dark:ring-1 dark:ring-stone-800 p-3 text-xs text-stone-100 dark:text-stone-200"><code data-owner-choice-target="record"><%= suggestion.record %></code></pre>
           <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            <button type="button" data-action="clipboard#copy" data-clipboard-value="<%= suggestion.record %>"
+            <button type="button" data-action="clipboard#copy" data-clipboard-value="<%= suggestion.record %>" data-owner-choice-target="record"
                     class="<%= button_classes(:ghost, "rounded underline hover:text-stone-900 dark:hover:text-stone-100") %>">Copy whole record (zone-file line)</button>
-            <button type="button" data-action="clipboard#copy" data-clipboard-value="<%= suggestion.value %>"
+            <button type="button" data-action="clipboard#copy" data-clipboard-value="<%= suggestion.value %>" data-owner-choice-target="record"
                     class="<%= button_classes(:ghost, "rounded underline hover:text-stone-900 dark:hover:text-stone-100") %>">Copy value only (for your DNS provider's form)</button>
           </div>
         </div>
@@ -160,7 +173,7 @@
         </div>
       <% end %>
     </div>
-  </div>
+  <% end %>
 
   <div class="rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
     <h2 class="text-sm font-semibold"><%= owner_step ? 6 : 5 %>. Check it</h2>
@@ -186,8 +199,10 @@
 
     <%= form_with url: verification_path, method: :post, data: { turbo_frame: "verification_result" }, class: "mt-4" do |f| %>
       <%= f.hidden_field :instance_domain, value: domain %>
-      <%# Until DNS has caught up, the choice exists only in this form. %>
-      <%= f.hidden_field :owner, value: owner.submitted unless owner.submitted.nil? %>
+      <%# What was chosen above. Until DNS has caught up, only this page knows. %>
+      <% chosen = params[:signals].presence_in(%w[on off]) %>
+      <%= hidden_field_tag :signals, chosen, id: nil, disabled: chosen.nil?, data: { signals_choice_target: "chosen" } %>
+      <%= hidden_field_tag :owner, owner.submitted, id: nil, disabled: owner.submitted.nil?, data: { owner_choice_target: "chosen" } %>
       <%= f.submit "Check again", data: { turbo_submits_with: "Checking…" },
             class: "rounded border border-stone-300 dark:border-stone-700 px-3 py-1.5 text-sm hover:bg-stone-50 dark:hover:bg-stone-800" %>
     <% end %>

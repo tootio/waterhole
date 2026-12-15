@@ -37,7 +37,9 @@ class VerificationsController < ApplicationController
       VerifyInstanceJob.perform_now(instance)
     end
 
-    redirect_to verification_path(instance_domain: @domain, owner: params[:owner], anchor: "bring-your-herd")
+    # What was chosen, which DNS may not say yet.
+    redirect_to verification_path(instance_domain: @domain, signals: params[:signals].presence_in(%w[on off]),
+      owner: params[:owner]&.to_s, anchor: "bring-your-herd")
   end
 
   private

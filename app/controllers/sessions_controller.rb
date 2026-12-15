@@ -42,7 +42,8 @@ class SessionsController < ApplicationController
 
     unless @admission.admitted?
       @signals = @admission.suggest_signals?(domain)
-      @owner = Instances::OwnerChoice.new(domain, @admission)
+      # Not asked about its contact account: see above.
+      @owner = Instances::OwnerChoice.new(domain, @admission, guess: false)
       return render :blocked, status: :forbidden
     end
 

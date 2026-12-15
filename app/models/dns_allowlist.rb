@@ -27,8 +27,9 @@ class DnsAllowlist
 
   # `signals` is nil when the lookup failed: that says nothing about the record.
   # `owner` is nil then too, and also when the record names nobody: go by outcome.
-  Result = Data.define(:outcome, :records, :error, :accepted_terms, :signals, :owner) do
-    def initialize(owner: nil, **) = super
+  # `unreadable_owner` is what the record says where that isn't a username.
+  Result = Data.define(:outcome, :records, :error, :accepted_terms, :signals, :owner, :unreadable_owner) do
+    def initialize(owner: nil, unreadable_owner: nil, **) = super
 
     def verified?        = outcome == :verified
     def terms_outdated?  = outcome == :terms_outdated
@@ -232,11 +233,10 @@ class DnsAllowlist
       # Deliberately its own outcome rather than folded into :not_allowlisted --
       # the admin's remedy is different, and so is the urgency.
       Result.new(outcome: :terms_outdated, records:, error: nil,
-        accepted_terms: addressed.first["accepted"], signals: signals_on?(addressed.first),
-        owner: self.class.owner_username(addressed.first["owner"]))
+        accepted_terms: addressed.first["accepted"], signals: signals_on?(addressed.first), **owner_in(addressed.first))
     else
       Result.new(outcome: :verified, records:, error: nil, accepted_terms: @required_terms,
-        signals: signals_on?(addressed.first), owner: self.class.owner_username(addressed.first["owner"]))
+        signals: signals_on?(addressed.first), **owner_in(addressed.first))
     end
   rescue *Resolver::ERRORS => e
     # Says nothing about whether the record exists. Never counts as removal.
@@ -287,6 +287,11 @@ class DnsAllowlist
       key, value = part.split("=", 2)
       [ key.to_s.strip.downcase, value.to_s.strip ] if value
     end.to_h
+  end
+
+  def owner_in(pairs)
+    owner = self.class.owner_username(pairs["owner"])
+    { owner:, unreadable_owner: (pairs["owner"].presence unless owner) }
   end
 
   # Names this protocol version and this deployment's host.

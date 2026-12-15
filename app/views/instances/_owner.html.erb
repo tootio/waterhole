@@ -4,11 +4,12 @@
     <% if instance.owner_username.present? %>
       <strong>@<%= instance.owner_username %></strong><%= " (you)" if instance_owner? %> —
       named in your DNS record, and the only one who can set up chat bots for this herd.
-      <% unless instance.moderators.remembered.exists?([ "lower(username) = ?", instance.owner_username.downcase ]) %>
-        Nobody by that name has signed in here yet.
+      <% unless instance.owner %>
+        But nobody by that name is a moderator here at the moment: they have to sign in. Chat bots don't run until then.
       <% end %>
     <% else %>
-      <strong>Nobody</strong> — chat bots need an owner, whom your instance admin names in the DNS record.
+      <strong>Nobody</strong> — chat bots need an owner, whom your instance admin names in the DNS record,
+      by their username alone (<code>owner=alice</code>).
     <% end %>
   </p>
   <p class="mt-3 text-xs text-stone-500 dark:text-stone-400">

@@ -24,10 +24,10 @@ class Admission
     # Whether the record we suggest should start out with signals=on: yes
     # wherever the admin has opted in, so republishing -- to accept new terms,
     # or to settle conflicting records -- never quietly opts an instance out.
-    # With conflicting records, which one says what is chance; the opt-in we
-    # last recorded is not.
+    # With conflicting records, which one says what is chance, and without an
+    # answer there is nothing to go by; the opt-in we last recorded is neither.
     def suggest_signals?(domain)
-      return Instance.find_by(domain:)&.signals_opted_in? || false if dns&.ambiguous?
+      return Instance.find_by(domain:)&.signals_opted_in? || false if dns&.ambiguous? || dns&.unreachable?
 
       dns&.signals.present?
     end

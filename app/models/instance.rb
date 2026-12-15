@@ -161,6 +161,9 @@ class Instance < ApplicationRecord
     LegalDocuments.changed_since(accepted_terms_digest)
   end
 
+  # The moderator the DNS record names as owner, if it does and they are one here.
+  def owner = moderators.owners.first
+
   # Sync borrows a moderator's personal token. Prefer the most recently
   # authenticated one whose token is not known-dead.
   def sync_token_holder

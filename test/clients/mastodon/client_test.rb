@@ -75,6 +75,14 @@ class Mastodon::ClientTest < ActiveSupport::TestCase
     assert_in_delta 30, error.retry_after, 2
   end
 
+  test "doesn't sleep for as long as a server in trouble asks" do
+    request = stub_request(:get, "#{@instance.base_url}/api/v1/accounts/verify_credentials")
+      .to_return(status: 503, headers: { "Retry-After" => "3600" })
+
+    assert_raises(Mastodon::ServerError) { Timeout.timeout(5) { @client.verify_credentials } }
+    assert_requested request, times: 1
+  end
+
   test "timeouts surface as ConnectionError, not as a bare Faraday error" do
     stub_request(:get, "#{@instance.base_url}/api/v1/admin/accounts/9").to_timeout
 

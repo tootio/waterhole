@@ -1,0 +1,41 @@
+<%# Works without JavaScript: the form reloads the instructions with the name in
+    the record. The signals choice above belongs to the form too, so it is kept. %>
+<div class="rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
+  <h2 class="text-sm font-semibold">3. Name an owner, if you want chat bots</h2>
+  <p class="mt-2 text-sm text-stone-700 dark:text-stone-300">
+    A chat bot posts new registrations to a chat room, where your moderators can
+    decide on them. Only one person can set bots up: the owner named in the
+    record. Without an owner there are no bots, and everything else works the same.
+  </p>
+  <%= form_with url: verification_path, method: :get, id: "owner_form", class: "mt-3",
+        data: { turbo_frame: "verification_result" } do |f| %>
+    <%= f.hidden_field :instance_domain, value: domain, id: nil %>
+    <%= f.label :owner, "Username on #{domain}", class: "block text-sm font-medium" %>
+    <div class="mt-1 flex gap-2">
+      <%= f.text_field :owner, value: owner.submitted || owner.username, autocapitalize: "none", autocomplete: "off", spellcheck: false,
+            placeholder: "Nobody", aria: { describedby: "owner_hint", invalid: (true if owner.invalid?) },
+            class: "min-w-0 flex-1 rounded border border-stone-300 dark:border-stone-700 px-3 py-2" %>
+      <%= f.submit "Update record", name: nil, class: button_classes(:outline, "px-4 py-2 text-sm") %>
+    </div>
+  <% end %>
+  <% if owner.invalid? %>
+    <p class="mt-2 text-sm text-red-700 dark:text-red-400" role="alert">
+      That is not a username, so the record below names nobody. Enter only the name, without the domain.
+    </p>
+  <% elsif owner.guessed? %>
+    <p class="mt-2 text-sm text-stone-700 dark:text-stone-300">
+      <strong>@<%= owner.username %></strong> is the contact account <%= domain %> shows publicly. Change it,
+      or empty the field, if someone else or nobody should be the owner.
+    </p>
+  <% elsif owner.offer %>
+    <p class="mt-2 text-sm text-stone-700 dark:text-stone-300">
+      Your record names nobody.
+      <%= link_to "Use @#{owner.offer}", verification_path(instance_domain: domain, owner: owner.offer),
+            data: { turbo_frame: "verification_result" }, class: "underline" %>, your instance's public contact account?
+    </p>
+  <% end %>
+  <p id="owner_hint" class="mt-2 text-xs text-stone-500 dark:text-stone-400">
+    It has to be someone who signs in here, with the Manage Users permission.
+    DNS is public, so anyone can see who is named.
+  </p>
+</div>

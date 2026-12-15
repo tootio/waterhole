@@ -17,7 +17,7 @@ module Authentication
     # Runs for signed-out visitors too, as a no-op, so public pages cannot
     # become a way around it for a signed-in moderator.
     before_action :require_consent
-    helper_method :signed_in?, :current_moderator, :current_instance
+    helper_method :signed_in?, :current_moderator, :current_instance, :instance_owner?
   end
 
   class_methods do
@@ -40,6 +40,16 @@ module Authentication
   def current_moderator = Current.moderator
 
   def current_instance = Current.mastodon_instance
+
+  def instance_owner? = signed_in? && current_moderator.instance_owner?
+
+  # For what only the owner named in the DNS record may do.
+  def require_instance_owner
+    return if instance_owner?
+
+    redirect_to herd_path(current_instance, anchor: "owner"),
+      alert: "Only the owner named in #{current_instance.domain}'s DNS record can do that."
+  end
 
   def require_authentication
     signed_in? || request_authentication

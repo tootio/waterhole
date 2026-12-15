@@ -31,6 +31,17 @@ class Admission
 
       dns&.signals.present?
     end
+
+    # The owner the record names. Where DNS gives no single answer, the one we
+    # last recorded, for the same reason as above.
+    def named_owner(domain)
+      return Instance.find_by(domain:)&.owner_username if dns&.ambiguous? || dns&.unreachable?
+
+      dns&.owner
+    end
+
+    # A record for this deployment that we could read, whatever it says.
+    def record_published? = dns.present? && (dns.verified? || dns.terms_outdated?)
   end
 
   def self.call(domain, resolver: nil) = new(domain, resolver:).call

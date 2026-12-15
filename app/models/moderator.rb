@@ -94,6 +94,13 @@ class Moderator < ApplicationRecord
     end
   end
 
+  # The one moderator the instance admin named in their DNS record (owner=...),
+  # who may set up the instance's chat bots. Mastodon treats usernames that
+  # differ only in case as the same one.
+  def instance_owner?
+    instance.owner_username.present? && username.casecmp?(instance.owner_username)
+  end
+
   def handle = "@#{username}@#{instance.domain}"
 
   def name = display_name.presence || username

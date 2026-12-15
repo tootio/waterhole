@@ -42,6 +42,7 @@ class SessionsController < ApplicationController
 
     unless @admission.admitted?
       @signals = @admission.suggest_signals?(domain)
+      @owner = Instances::OwnerChoice.new(domain, @admission)
       return render :blocked, status: :forbidden
     end
 

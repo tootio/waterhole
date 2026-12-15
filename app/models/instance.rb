@@ -29,6 +29,8 @@ class Instance < ApplicationRecord
 
   normalizes :domain, with: ->(d) { normalize_domain(d) }
 
+  DOMAIN_FORMAT = /\A(?=.{1,253}\z)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\z/
+
   # Accepts whatever a moderator pastes -- "mastodon.example", or
   # "https://mastodon.example/explore" from the address bar -- and keeps only
   # the host. Every request goes to base_url, i.e. the default HTTPS port, so a
@@ -47,7 +49,7 @@ class Instance < ApplicationRecord
   end
 
   validates :domain, presence: true, uniqueness: true,
-    format: { with: /\A(?=.{1,253}\z)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\z/,
+    format: { with: DOMAIN_FORMAT,
               message: "must be a bare hostname such as mastodon.example" }
 
   # Includes instances inside their terms grace window: "keeps working until the
@@ -214,7 +216,7 @@ class Instance < ApplicationRecord
         status: "unverified", verified_at: nil, verification_detail: nil,
         verification_checked_at: nil, consecutive_verification_failures: 0,
         accepted_terms_digest: nil, terms_stale_since: nil, terms_grace_until: nil,
-        access_ended_at: nil, signals_opted_in: false, signals_approved: false,
+        access_ended_at: nil, signals_opted_in: false, signals_approved: false, owner_username: nil,
         client_id: nil, client_secret: nil, redirect_uri: nil, scopes: nil, oauth_metadata: {},
         sync_moderator: nil, title: nil, mastodon_version: nil,
         last_synced_at: nil, last_sync_error: nil, last_sync_error_at: nil

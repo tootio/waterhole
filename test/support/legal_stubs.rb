@@ -21,10 +21,11 @@ module LegalStubs
 
   # The text of a TXT record naming this deployment, optionally accepting a
   # given digest and opting in to signals.
-  def txt_record(accepted: :none, signals: false, host: Waterhole::Deployment.host)
+  def txt_record(accepted: :none, signals: false, owner: nil, host: Waterhole::Deployment.host)
     value = "v=waterhole1; host=#{host}"
     value += "; accepted=#{accepted}" unless accepted == :none
     value += "; signals=on" if signals
+    value += "; owner=#{owner}" if owner
     value
   end
 

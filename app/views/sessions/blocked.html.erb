@@ -12,7 +12,7 @@
       instance can change. Get in touch with them if you think it's a mistake.
     </div>
   <% else %>
-    <%= render "verifications/instructions", domain: @domain, signals: @signals, admission: @admission %>
+    <%= render "verifications/instructions", domain: @domain, signals: @signals, owner: @owner, admission: @admission %>
   <% end %>
 
   <p class="mt-6">

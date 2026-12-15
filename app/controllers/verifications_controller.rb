@@ -21,7 +21,8 @@ class VerificationsController < ApplicationController
     end
 
     @admission = Admission.call(@domain)
-    @signals = @admission.suggest_signals?(@domain)
+    @signals = params[:signals].in?(%w[on off]) ? params[:signals] == "on" : @admission.suggest_signals?(@domain)
+    @owner = Instances::OwnerChoice.new(@domain, @admission, submitted: params[:owner])
   end
 
   # DNS propagation means this gets pressed more than once.
@@ -36,7 +37,7 @@ class VerificationsController < ApplicationController
       VerifyInstanceJob.perform_now(instance)
     end
 
-    redirect_to verification_path(instance_domain: @domain, anchor: "bring-your-herd")
+    redirect_to verification_path(instance_domain: @domain, owner: params[:owner], anchor: "bring-your-herd")
   end
 
   private

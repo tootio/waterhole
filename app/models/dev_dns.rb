@@ -29,6 +29,7 @@ class DevDns
   SCENARIOS = {
     "verified"       => "a correct record for this deployment",
     "signals"        => "verified, and opted in to cross-instance signals",
+    "owner"          => "verified, naming the instance's first moderator as its owner",
     "terms_outdated" => "for us, but accepting documents nobody published",
     "no_terms"       => "for us, with no accepted= at all",
     "missing"        => "no TXT records whatsoever",
@@ -86,18 +87,19 @@ class DevDns
     # one, joined by "|" for several. Anything with an "=" in it is taken
     # literally, which is how a typo -- the thing an admin actually does -- gets
     # tested. Returns nil for a name that is neither.
-    def records_for_spec(spec)
+    def records_for_spec(spec, domain: nil)
       spec = spec.to_s.strip
-      return scenario(spec) if SCENARIOS.key?(spec)
+      return scenario(spec, domain:) if SCENARIOS.key?(spec)
       return nil unless spec.include?("=")
 
       spec.split(SEPARATOR).map(&:strip).reject(&:empty?)
     end
 
-    def scenario(name)
+    def scenario(name, domain: nil)
       case name
       when "verified"       then [ DnsAllowlist.expected_value ]
       when "signals"        then [ DnsAllowlist.expected_value(signals: true) ]
+      when "owner"          then [ DnsAllowlist.expected_value(signals: true, owner: first_moderator(domain)) ]
       when "terms_outdated" then [ DnsAllowlist.expected_value(terms: stale_terms_digest) ]
       when "no_terms"       then [ DnsAllowlist.expected_value(terms: nil) ]
       when "missing"        then []
@@ -133,6 +135,10 @@ class DevDns
     def wrap(resolver) = enabled? ? Resolver.new(resolver) : resolver
 
     private
+
+    def first_moderator(domain)
+      Moderator.joins(:instance).where(instances: { domain: normalise(domain) }).order(:id).pick(:username) || "avery"
+    end
 
     def normalise(domain) = domain.to_s.strip.downcase
 

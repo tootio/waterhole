@@ -101,7 +101,7 @@ namespace :waterhole do
         puts describe.(instance)
         if instance.signals_approved? && !instance.signals_opted_in?
           puts "Approved, but #{instance.domain}'s DNS record does not opt in yet. It needs:"
-          puts "  #{DnsAllowlist.expected_record(instance.domain, signals: true)}"
+          puts "  #{DnsAllowlist.expected_record(instance.domain, signals: true, owner: instance.owner_username)}"
         end
       else
         abort "usage: rake 'waterhole:herd:signals[domain,approve|withdraw]'"
@@ -111,7 +111,8 @@ namespace :waterhole do
     desc "Check a domain's DNS authorisation now: rake 'waterhole:herd:check[some.example]'"
     task :check, [ :domain ] => :environment do |_, args|
       result = Admission.call(args[:domain].to_s)
-      puts "Expected: #{DnsAllowlist.expected_record(args[:domain])}"
+      domain = args[:domain].to_s.strip.downcase
+      puts "Expected: #{DnsAllowlist.expected_record(domain, signals: result.suggest_signals?(domain), owner: result.named_owner(domain))}"
       puts "Outcome:  #{result.outcome}"
       puts "Message:  #{result.message}" if result.message
       puts "Observed: #{result.dns.records.presence&.join(" | ") || "(none)"}" if result.dns

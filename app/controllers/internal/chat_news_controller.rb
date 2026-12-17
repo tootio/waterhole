@@ -8,8 +8,11 @@ class Internal::ChatNewsController < ActionController::API
 
   def create
     if params[:channel]
-      bot = ChatBot.due.find_by(channel_id: params[:channel].to_i)
-      RunChatBotJob.perform_later(bot) if bot
+      bots = ChatBot.where(channel_id: params[:channel].to_i)
+      # Thrown out of the room. Without this, the next round would only look at that
+      # when an hour is over.
+      bots.update_all(checked_at: nil) if params[:lost]
+      bots.due.each { RunChatBotJob.perform_later(it) }
     elsif params[:account]
       account = ChatAccount.find_by(remote_id: params[:account].to_i)
       CheckChatAccountJob.perform_later(account) if account

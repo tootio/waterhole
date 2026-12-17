@@ -39,10 +39,12 @@ class ChatAccount < ApplicationRecord
       handled: true, severity: :error) if shared?
   end
 
-  # What happened in between is old news to its bots, as after a pause.
+  # What happened in between is old news to its bots, as after a pause. The codes
+  # are read from the start, since after restoring a backup of the chat process's
+  # database it counts from a lower number again. What was read is gone there.
   def signed_in_again!
     transaction do
-      update!(signed_out_at: nil)
+      update!(signed_out_at: nil, cursor: 0)
       chat_bots.find_each { |bot| bot.tap(&:start_afresh).save!(validate: false) }
     end
   end

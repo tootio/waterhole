@@ -89,8 +89,13 @@ and it only runs while the owner is a moderator there.
 
 - Print a key with `bin/rails waterhole:chat:key` and **keep it stable**. If you lose it, or the chat
   process' database, every bot has to be set up anew, and with a new account: the old ones' encryption keys are gone.
+  With another key, the chat process refuses to start until you drop its old database. Then restart Waterhole, which creates a new one,
+  have owners remove their bots, and end a shared one with `bin/rails waterhole:chat:logout`.
 - A process of its own, written in Go ([`chat/`](chat)), talks to the homeservers. Docker Compose runs it as the `chat` container.
   It has no port, only a unix socket it shares with `web` and `jobs`, and a database of its own (`<DB_NAME>_chat`).
+- Without containers, build it with `go build -C chat -o ../tmp/waterhole-chat .` and keep one `tmp/waterhole-chat` running: from
+  Waterhole's folder, as the same user as Rails, and with the variables from `.env.production` in its environment, since it doesn't
+  read that file. Set `WATERHOLE_CHAT_RAILS_URL` to where it reaches Rails.
 - If you restore an old backup of that database, sign the accounts in again: otherwise the bots reuse encryption keys from back then,
   and people may not be able to read them.
 - Applicants' data then leaves this server, so add the chat bot paragraphs from the templates to your privacy policy and terms first,

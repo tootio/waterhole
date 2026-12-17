@@ -41,6 +41,14 @@ class ChatAccountTest < ActiveSupport::TestCase
     assert_no_error_reported { create_chat_account.signed_out! }
   end
 
+  # As after restoring an old backup of the chat process's database: it counts from
+  # a lower number then.
+  test "signed in again, it reads all codes there are" do
+    account = create_chat_account(cursor: 5000)
+    account.signed_in_again!
+    assert_equal 0, account.reload.cursor
+  end
+
   test "believes the chat process on whether it is signed in" do
     account = create_chat_account
     stub_chat_process("get accounts" => { "signed_out" => true })

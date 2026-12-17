@@ -72,12 +72,26 @@ class Chat::ConnectRoomsTest < ActiveJob::TestCase
     assert @bot.reload.connected?
   end
 
-  test "while the homeserver is down, the code is kept for later" do
-    assert_raises(Chat::Unavailable) { connect(code_event("connect #{@code}"), answer: { "error" => "unavailable", "message" => "Down." }) }
+  test "while the homeserver wants a break, the code is kept for later" do
+    assert_raises(Chat::RateLimited) { connect(code_event("connect #{@code}"), answer: { "error" => "rate_limited", "message" => "Slow down." }) }
 
     assert_equal 0, @account.reload.cursor
     assert_empty answers
     assert ChatIdentity.awaiting(@bot, @code.split("-").last)
+  end
+
+  test "a room that can't be checked doesn't keep others from connecting theirs" do
+    @account = create_chat_account(nil, name: "@shared:x")
+    codes = { alpha: :avery, beta: :casey }.map do |instance, owner|
+      bot = create_chat_bot(instances(instance), owner: owner.to_s, room: nil, chat_account: @account)
+      [ bot, bot.identities.create!(moderator: moderators(owner)).issue_code! ]
+    end
+    connect(code_event("connect #{codes[0].last}", room: "!broken:x"), code_event("connect #{codes[1].last}", number: 2),
+      answer: ->(body) { body[:room] == ROOM ? @channel : { "error" => "unavailable", "message" => "Down." } })
+
+    assert_equal [ false, true ], codes.map { |bot, _| bot.reload.connected? }
+    assert_equal "That didn't work. Down. Post the same code again in a minute.", answers.first
+    assert ChatIdentity.awaiting(codes[0].first, codes[0].last.split("-").last)
   end
 
   test "two bots of one instance don't share a room, two instances may" do

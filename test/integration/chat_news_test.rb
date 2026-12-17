@@ -21,6 +21,14 @@ class ChatNewsTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: CheckChatAccountJob, args: [ bot.chat_account ]) { tell({ account: bot.chat_account.remote_id }) }
   end
 
+  test "a bot that was thrown out of its room looks at that first" do
+    bot = create_chat_bot
+    tell({ channel: bot.channel_id })
+    assert bot.reload.checked_at
+    assert_enqueued_with(job: RunChatBotJob, args: [ bot ]) { tell({ channel: bot.channel_id, lost: true }) }
+    assert_nil bot.reload.checked_at
+  end
+
   test "a bot that has been asked to wait does" do
     bot = create_chat_bot(next_run_at: 1.minute.from_now)
     assert_no_enqueued_jobs { tell({ channel: bot.channel_id }) }

@@ -68,8 +68,23 @@ class Chat::RunTest < ActiveSupport::TestCase
     card = @bot.cards.create!(registration_request: request)
     run_bot
 
-    assert_equal [ "card-#{card.id}" ], @chat.sent.keys
+    assert_equal [ card.key("card") ], @chat.sent.keys
     assert card.reload.state_open?
+  end
+
+  # After restoring a backup, ids are given out again, but the chat process still
+  # knows what it sent under them.
+  test "never takes another card's message for its own" do
+    id = @bot.cards.maximum(:id).to_i + 1000
+    cards = [ 2.days.ago, Time.current ].map do |created_at|
+      @bot.cards.create!(id:, created_at:, registration_request: waiting).tap do
+        run_bot
+        it.reload.delete
+      end
+    end
+
+    assert_equal id, cards.map(&:id).uniq.sole
+    assert_equal 2, cards.map { it.message_ids.first }.uniq.size
   end
 
   test "a few cards per round, and a wave only as a number" do
@@ -157,7 +172,7 @@ class Chat::RunTest < ActiveSupport::TestCase
 
     @chat.works_again
     approve = stub_decision(@instance, id: request.mastodon_account_id)
-    @chat.interactions << Chat::Interaction.new(id: "$1", sender: "@b:example.org", action: "approve", target: "$card-#{@bot.cards.sole.id}")
+    @chat.interactions << Chat::Interaction.new(id: "$1", sender: "@b:example.org", action: "approve", target: "$#{@bot.cards.sole.key("card")}")
     run_bot
 
     assert_requested approve
@@ -330,7 +345,7 @@ class Chat::RunTest < ActiveSupport::TestCase
     run_bot
 
     assert_empty @chat.told(:post)
-    assert_equal [ "$card-#{card.id}" ], @chat.removed
+    assert_equal [ "$#{card.key("card")}" ], @chat.removed
   end
 
   test "one message the service won't take doesn't hold up the others" do
@@ -417,7 +432,7 @@ class Chat::RunTest < ActiveSupport::TestCase
     request.purge!
     run_bot
 
-    assert_equal [ "$card-#{card.id}" ], @chat.removed
+    assert_equal [ "$#{card.key("card")}" ], @chat.removed
     assert_empty @chat.told(:post)
   end
 

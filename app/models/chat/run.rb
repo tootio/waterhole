@@ -110,7 +110,7 @@ module Chat
       decided = @bot.cards.state_open.joins(:registration_request).merge(RegistrationRequest.resolved)
         .includes(registration_request: [ :instance, { decision: :moderator } ])
       work_off(decided.limit(CLOSES_PER_RUN)) do |card|
-        id = @adapter.close(card.message_ids.first, Card.verdict(card.registration_request), key: "close-#{card.id}")
+        id = @adapter.close(card.message_ids.first, Card.verdict(card.registration_request), key: card.key("close"))
         card.remember_message(id, state: "closed")
       rescue Unprocessable => e
         # The service may not have that message any more.
@@ -125,7 +125,7 @@ module Chat
         .merge(RegistrationRequest.pending).merge(Decision.state_failed).includes(registration_request: [ :instance, :decision ])
       work_off(failed.limit(CLOSES_PER_RUN)) do |card|
         request = card.registration_request
-        id = @adapter.announce(Card.failure(request), url: Card.url(request), key: "failed-#{card.id}-#{request.decision.attempts}")
+        id = @adapter.announce(Card.failure(request), url: Card.url(request), key: card.key("failed", request.decision.attempts))
         card.remember_message(id, queued: false)
       rescue Unprocessable => e
         skip(card, e, queued: false)
@@ -141,7 +141,7 @@ module Chat
 
     def post_waiting
       waiting = waiting_requests
-      return summarise(waiting.ids) if waiting.count > MAX_WAITING
+      return summarise(waiting.pluck(:id, :awaiting_since)) if waiting.count > MAX_WAITING
 
       settled = waiting.mail_infrastructure_known.or(waiting.where(awaiting_since: ..SETTLE_AT_MOST.ago))
       work_off(settled.limit(CARDS_PER_RUN)) do |request|
@@ -161,19 +161,18 @@ module Chat
     end
 
     def post(card)
-      id = @adapter.post(Card.for(card.registration_request, @bot), key: card_key(card))
+      id = @adapter.post(Card.for(card.registration_request, @bot), key: card.key("card"))
       card.remember_message(id, state: "open")
     rescue Unprocessable => e
       skip(card, e, state: "summarised")
     end
 
-    def card_key(card) = "card-#{card.id}"
-
     # The key comes from the first in line, so that one who joined it before we
-    # got to repeat this doesn't make it a new message.
-    def summarise(request_ids)
-      @adapter.announce("#{request_ids.size} new registrations are waiting, too many to post one by one.",
-        url: "#{Waterhole::Deployment.base_url}/", key: "summary-#{request_ids.first}")
+    # got to repeat this doesn't make it a new message. For the time, see ChatCard#key.
+    def summarise(requests)
+      request_ids = requests.map(&:first)
+      @adapter.announce("#{requests.size} new registrations are waiting, too many to post one by one.",
+        url: "#{Waterhole::Deployment.base_url}/", key: "summary-#{requests.first.map(&:to_i).join("-")}")
       now = Time.current
       # Without those purged since we counted.
       ChatCard.insert_all(RegistrationRequest.where(id: request_ids).ids.map {
@@ -186,9 +185,9 @@ module Chat
       work_off(@bot.cards.orphaned.limit(REMOVALS_PER_RUN)) do |card|
         # Cut off while posting, so we don't know whether it went out. Sending the
         # key again gets the id of the original if it did.
-        card.remember_message(@adapter.announce("…", key: card_key(card))) if card.state_posting?
+        card.remember_message(@adapter.announce("…", key: card.key("card"))) if card.state_posting?
 
-        card.message_ids.each_with_index { |id, index| @adapter.remove(id, key: "remove-#{card.id}-#{index}") }
+        card.message_ids.each_with_index { |id, index| @adapter.remove(id, key: card.key("remove", index)) }
         card.destroy!
       end
     end

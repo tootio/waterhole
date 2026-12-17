@@ -31,7 +31,8 @@ module Chat
 
     private
 
-    # What to answer. An error that may pass ends this, and the code is read again.
+    # What to answer. Only what concerns the whole account ends this, and the code is
+    # read again later.
     def connect(event)
       bot_id, secret = event["text"].match(COMMAND)&.captures
       return unless bot_id
@@ -51,6 +52,10 @@ module Chat
       raise
     rescue Refused => e
       "I can't post registrations here yet. #{e.message} Then post the same code again."
+    rescue Unavailable => e
+      # It may be down to this room. Trying again by ourselves would keep everybody
+      # else who shares the account waiting for it.
+      "That didn't work. #{e.message} Post the same code again in a minute."
     end
 
     def may_connect?(bot, moderator)

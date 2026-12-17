@@ -1,0 +1,5 @@
+<% content_for :page_title, "Edit chat bot" %>
+<%= render "shared/my_herd_tabs" %>
+
+<h1 class="mb-4 text-2xl font-semibold tracking-tight">Edit <%= @chat_bot.chat_account.provider_label %> bot</h1>
+<%= render "form", chat_bot: @chat_bot %>

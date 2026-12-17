@@ -1,0 +1,47 @@
+<% content_for :page_title, "Connect a room" %>
+<%# Moves on by itself once the code was posted. %>
+<%= turbo_stream_from current_moderator, :chat_identities %>
+<%= render "shared/my_herd_tabs" %>
+
+<div class="max-w-2xl" data-controller="clipboard">
+  <% if @chat_bot.connected? %>
+    <h1 class="mb-4 text-2xl font-semibold tracking-tight">Connected</h1>
+    <div class="space-y-4 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 text-sm">
+      <p>
+        <strong><%= @chat_bot.name %></strong> posts new registrations to <strong><%= @chat_bot.room_name.presence || "your room" %></strong> from now on.
+        Your chat account is linked, so you can decide on them there.
+      </p>
+      <p class="text-stone-600 dark:text-stone-300">
+        Every other moderator links their own, under My herd → Chat bots. Until then, they can read along but not decide.
+      </p>
+      <%= link_to "Done", chat_bots_path, class: button_classes(:solid, "px-4 py-2 text-sm") %>
+    </div>
+  <% else %>
+    <h1 class="mb-4 text-2xl font-semibold tracking-tight">Connect <%= @chat_bot.name %> to a room</h1>
+    <div class="rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 text-sm">
+      <% if @code %>
+        <ol class="list-decimal space-y-5 pl-5">
+          <li>
+            Create a private, <strong>encrypted</strong> room for your moderators in your Matrix app, or open the one you have.
+          </li>
+          <li>
+            Invite the bot to it:
+            <%= render "copyable", value: @chat_bot.chat_account.name %>
+          </li>
+          <li>
+            It joins within seconds and asks for a code. Post this one there:
+            <%= render "copyable", value: "connect #{@code}" %>
+          </li>
+        </ol>
+        <p class="mt-5 text-xs text-stone-500 dark:text-stone-400" role="status">
+          Waiting for the code. This page updates by itself. The code works once, within 15 minutes, so it doesn't matter that others see it afterwards.
+          If the room isn't suitable, the bot says there what to change.
+        </p>
+      <% else %>
+        <p class="text-stone-600 dark:text-stone-300">To show that a room is yours, you post a one-time code in it.</p>
+        <%= button_to "Get a code", connect_chat_bot_path(@chat_bot), class: button_classes(:solid, "mt-4 px-4 py-2 text-sm") %>
+      <% end %>
+    </div>
+    <p class="mt-3 text-sm"><%= link_to "Do this later", chat_bots_path, class: "underline" %></p>
+  <% end %>
+</div>

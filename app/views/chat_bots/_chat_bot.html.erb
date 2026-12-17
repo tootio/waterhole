@@ -1,0 +1,79 @@
+<% identity = chat_bot.identities.find { it.moderator_id == current_moderator.id } %>
+<% code = pending_link_code(chat_bot, identity) %>
+<li id="<%= dom_id(chat_bot) %>" data-controller="clipboard" class="rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
+  <div class="flex flex-wrap items-start gap-3">
+    <div class="min-w-0 flex-1">
+      <h2 class="font-medium">
+        <%= chat_bot.name %>
+        <span class="ml-1 text-xs font-normal text-stone-500 dark:text-stone-400"><%= chat_bot_status(chat_bot) %></span>
+      </h2>
+      <p class="mt-1 break-words text-sm text-stone-600 dark:text-stone-300">
+        <%= chat_bot.chat_account.provider_label %> ·
+        <%= chat_bot.chat_account.name %><%= " in #{chat_bot.room_name.presence || "a room without a name"}" if chat_bot.connected? %>
+      </p>
+      <p class="mt-1 text-xs text-stone-500 dark:text-stone-400">
+        Cards show the username, flags and country<%= chat_bot.card_fields.map { ", #{card_field_label(it)}" }.join %>.
+      </p>
+    </div>
+    <% if instance_owner? %>
+      <span class="flex flex-wrap gap-3 text-sm">
+        <% if !chat_bot.connected? %>
+          <%= link_to "Connect a room", room_chat_bot_path(chat_bot), class: button_classes(:ghost, "rounded underline") %>
+        <% elsif chat_bot.chat_account.signed_out? %>
+          <% unless chat_bot.chat_account.shared? %>
+            <%= link_to "Sign in again", new_chat_login_path(account: chat_bot.chat_account_id), class: button_classes(:ghost, "rounded underline") %>
+          <% end %>
+        <% elsif chat_bot.enabled? && !chat_bot.halted? %>
+          <%= button_to "Test", check_chat_bot_path(chat_bot), class: button_classes(:ghost, "rounded underline") %>
+          <%= button_to "Pause", pause_chat_bot_path(chat_bot), class: button_classes(:ghost, "rounded underline") %>
+        <% else %>
+          <%= button_to "Resume", resume_chat_bot_path(chat_bot), class: button_classes(:ghost, "rounded underline") %>
+        <% end %>
+        <%= link_to "Edit", edit_chat_bot_path(chat_bot), class: button_classes(:ghost, "rounded underline") %>
+        <%= button_to "Remove", chat_bot_path(chat_bot), method: :delete,
+              form: { data: { turbo_confirm: "Remove this bot?#{" What it posted stays in the room: Waterhole won't be able to delete it any more, not even when it deletes the registrations." if chat_bot.connected?}" } },
+              class: button_classes(:ghost, "rounded underline hover:text-red-700 dark:hover:text-red-400") %>
+      </span>
+    <% end %>
+  </div>
+
+  <% if chat_bot.chat_account.signed_out? %>
+    <p class="mt-3 rounded bg-red-50 dark:bg-red-950 px-3 py-2 text-sm text-red-900 dark:text-red-200">
+      <%= chat_bot.chat_account.operator %> signed the bot out.
+      <%= chat_bot.chat_account.shared? ? "Everyone on this Waterhole shares it, so its operator has to sign it in again, and has been told." : "It does nothing until the owner signs it in again." %>
+    </p>
+  <% elsif chat_bot.last_error.present? %>
+    <p class="mt-3 rounded bg-red-50 dark:bg-red-950 px-3 py-2 text-sm text-red-900 dark:text-red-200">
+      <%= chat_bot.last_error %>
+      <% if chat_bot.halted? %>
+        The bot has stopped until the owner resumes it.
+      <% elsif chat_bot.active? %>
+        Trying again by itself.
+      <% end %>
+    </p>
+  <% end %>
+
+  <div class="mt-4 border-t border-stone-200 dark:border-stone-800 pt-4 text-sm">
+    <% if code %>
+      <p>Post this in the bot's room within ten minutes, from the account you want to link:</p>
+      <%= render "copyable", value: "link #{code}" %>
+      <p class="mt-2 text-xs text-stone-500 dark:text-stone-400">The bot answers, and this page updates. It works once, so it doesn't matter that others see it afterwards.</p>
+    <% elsif identity&.linked? %>
+      <div class="flex flex-wrap items-center gap-3">
+        <p class="min-w-0 flex-1 break-words">You decide here as <strong><%= identity.external_id %></strong>.</p>
+        <%= button_to "Unlink", chat_bot_link_path(chat_bot), method: :delete, class: button_classes(:outline, "px-3 py-1.5 text-sm") %>
+      </div>
+    <% elsif !chat_bot.active? %>
+      <p class="text-stone-600 dark:text-stone-300">You can link your chat account once the bot is running.</p>
+    <% else %>
+      <div class="flex flex-wrap items-center gap-3">
+        <p class="grow basis-72 text-stone-600 dark:text-stone-300 sm:basis-0">
+          To decide from the chat, link your account. Messages are encrypted, but reactions are not: whoever runs your chat server or
+          <strong><%= chat_bot.chat_account.operator %></strong> could approve and reject in your name with a forged one.
+          Only link if you trust them with that.
+        </p>
+        <%= button_to "Link my chat account", chat_bot_link_path(chat_bot), class: button_classes(:outline, "px-3 py-1.5 text-sm") %>
+      </div>
+    <% end %>
+  </div>
+</li>

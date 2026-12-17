@@ -1,0 +1,44 @@
+<% content_for :page_title, "Sign in a chat bot" %>
+<%= render "shared/my_herd_tabs" %>
+
+<div class="max-w-2xl">
+  <% if @login["name"] %>
+    <h1 class="mb-4 text-2xl font-semibold tracking-tight">Is this the bot's account?</h1>
+    <div class="space-y-4 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
+      <p class="text-sm text-stone-700 dark:text-stone-200">The bot will be <strong class="break-all"><%= @login["name"] %></strong>.</p>
+      <p class="text-sm text-stone-600 dark:text-stone-300">
+        It must not be the account of a person. If it is, cancel: Waterhole then signs out again and keeps nothing.
+      </p>
+      <div class="flex gap-3">
+        <%= button_to "Use this account", chat_login_path, method: :patch, class: button_classes(:solid, "px-4 py-2 text-sm"),
+              data: { turbo_submits_with: "Setting up…" } %>
+        <%= button_to "Cancel", chat_login_path, method: :delete, class: button_classes(:outline, "px-4 py-2 text-sm") %>
+      </div>
+    </div>
+  <% else %>
+    <h1 class="mb-4 text-2xl font-semibold tracking-tight">Sign in the bot's account</h1>
+    <%= form_with url: password_chat_login_path, method: :post,
+          class: "space-y-4 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5" do |f| %>
+      <p class="text-sm text-stone-600 dark:text-stone-300">
+        This homeserver takes the password here. Waterhole passes it on once to sign in, and doesn't keep it.
+      </p>
+      <div>
+        <%= f.label :user, "The bot's username", class: "block text-sm font-medium" %>
+        <%= f.text_field :user, value: @account&.name, required: true, maxlength: 255, autocapitalize: "none", autocorrect: "off", spellcheck: false, autocomplete: "off",
+              class: "mt-1 w-full rounded border border-stone-300 dark:border-stone-700 px-3 py-2" %>
+      </div>
+      <div>
+        <%= f.label :password, class: "block text-sm font-medium" %>
+        <%= f.password_field :password, required: true, maxlength: 1000, autocomplete: "off",
+              class: "mt-1 w-full rounded border border-stone-300 dark:border-stone-700 px-3 py-2" %>
+      </div>
+      <div class="flex flex-wrap gap-3">
+        <%= f.submit "Sign in", class: button_classes(:solid, "px-4 py-2 text-sm") %>
+        <% if @login["url"].present? %>
+          <%= link_to "Sign in on their page instead", @login["url"], class: button_classes(:outline, "px-4 py-2 text-sm") %>
+        <% end %>
+      </div>
+    <% end %>
+    <%= button_to "Cancel", chat_login_path, method: :delete, class: button_classes(:ghost, "mt-3 rounded text-sm underline") %>
+  <% end %>
+</div>

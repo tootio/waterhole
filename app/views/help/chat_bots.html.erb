@@ -1,0 +1,68 @@
+<% content_for :page_title, "Chat bots" %>
+<%
+  heading_class = "mb-2 mt-6 font-semibold"
+  list_class = "list-disc space-y-1 pl-5 text-sm text-stone-600 dark:text-stone-300"
+%>
+
+<h1 class="mb-4 text-2xl font-semibold tracking-tight">Chat bots</h1>
+
+<p class="text-sm text-stone-600 dark:text-stone-300">
+  A chat bot posts each new registration to a Matrix room of your moderation team.
+  Moderators can approve or reject it right there.
+</p>
+
+<h2 class="<%= heading_class %>">Deciding in the chat</h2>
+<ul class="<%= list_class %>">
+  <li>React to a registration with ✅ to approve it or ❌ to reject it. Or reply to it with exactly
+    <code>approve</code>, <code>accept</code> or <code>reject</code>. The bot needs a few seconds.</li>
+  <li>There is no asking back, and taking the reaction away again doesn't undo the decision.</li>
+  <li><strong>Link your account first.</strong> On the Chat bots page under My herd, choose “Link my chat account” and
+    post the code it shows in the room. Being in the room is not enough to decide.</li>
+  <li>Decisions are made as you, with your own Mastodon sign-in. When that lapses, the bot asks you to sign in to Waterhole again.
+    The link lasts until you unlink your account, also after you sign out here.</li>
+  <li>When a colleague has claimed a registration, the bot doesn't decide it for you, but sends you here.</li>
+  <li>However a registration was decided, the bot replaces its message with the outcome.</li>
+</ul>
+
+<h2 class="<%= heading_class %>">Setting one up (Matrix)</h2>
+<ol class="list-decimal space-y-1 pl-5 text-sm text-stone-600 dark:text-stone-300">
+  <li>You need to be the owner your instance admin named in the DNS record. Bots only run while that is someone who moderates here.</li>
+  <li>Under My herd → Chat bots → Add bot, choose which account it uses. If this Waterhole has a shared one, there is nothing to sign in.</li>
+  <li>For an account of your own, register one on a homeserver you trust, only for the bot. Don't open it in an app like Element:
+    that gives it encryption keys the bot doesn't have, and Waterhole then refuses it. Enter the homeserver, sign in there as the bot,
+    and you'll come back here.</li>
+  <li>Choose what its messages show.</li>
+  <li>Invite it to your moderators' room and post the code from the page there. That also links your own account. The room has to take an
+    invitation to join and be <strong>encrypted</strong>; if it isn't, the bot says so in the room.</li>
+</ol>
+
+<h2 class="<%= heading_class %>">When it stays quiet</h2>
+<ul class="<%= list_class %>">
+  <li>The Chat bots page says what is wrong. If the homeserver signed the bot out, sign it in again there, with the same account. For a
+    shared one, only the operator of this Waterhole can.</li>
+  <li>If it doesn't react to what you <em>write</em> but does to ✅ and ❌, your app may not have sent it the keys. Sending the
+    message again helps.</li>
+  <li>If you can't read the bot's messages, verify your device in your Matrix app: the bot only sends keys to devices you have
+    confirmed as yours.</li>
+</ul>
+
+<h2 class="<%= heading_class %>">Who can see what</h2>
+<ul class="<%= list_class %>">
+  <li>Messages are encrypted from Waterhole to the devices of everyone in the room. The homeservers can't read them, and neither can
+    whoever runs the bot's.</li>
+  <li>They do see the room's name, who is in it, when someone posts, and <strong>reactions</strong>, which Matrix never encrypts.
+    So they see ✅ and ❌, but not for whom, and could forge one. Only link your account if you trust them not to.</li>
+  <li>Waterhole itself gets to read new messages in the room, to find codes and decisions. It doesn't keep the rest.</li>
+</ul>
+
+<h2 class="<%= heading_class %>">What gets posted</h2>
+<ul class="<%= list_class %>">
+  <li>The username, your flags, the country and a link. The owner can add the reason for joining, the email address and the IP address.</li>
+  <li>Never signals from other herds. Those are only shown in Waterhole, so look there before you decide on a borderline case.</li>
+  <li>Registrations that were waiting before the bot was added or resumed are not posted. When more than <%= Chat::Run::MAX_WAITING %>
+    arrive at once, there is one message with their number instead.</li>
+  <li>Replacing a message leaves the first version in its history, for as long as Waterhole has the registration.</li>
+  <li>When Waterhole deletes a registration, the bot asks the homeserver to delete what it wrote about it.
+    It can't do that once it was removed or your instance has stopped using this Waterhole, and other servers or people
+    in the room may keep copies.</li>
+</ul>

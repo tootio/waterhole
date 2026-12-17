@@ -1,0 +1,5 @@
+<span class="mt-2 flex flex-wrap items-center gap-2">
+  <code class="select-all break-all rounded bg-stone-100 dark:bg-stone-800 px-2 py-1 font-mono"><%= value %></code>
+  <button type="button" data-action="clipboard#copy" data-clipboard-value="<%= value %>"
+          class="<%= button_classes(:outline, "px-2 py-1 text-xs") %>">copy</button>
+</span>

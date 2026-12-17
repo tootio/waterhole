@@ -283,8 +283,12 @@ func (s *Store) Login(ctx context.Context, id string) (Login, error) {
 	return s.scanLogin(s.db.QueryRowContext(ctx, `SELECT `+loginColumns+` FROM logins WHERE id = $1 AND expires_at > now()`, id))
 }
 
-func (s *Store) ExpiredLogins(ctx context.Context) ([]Login, error) {
-	return list(ctx, s, s.scanLogin, `SELECT `+loginColumns+` FROM logins WHERE expires_at <= now()`)
+func (s *Store) ExpiredLogins(ctx context.Context) ([]string, error) {
+	return list(ctx, s, scanText, `SELECT id FROM logins WHERE expires_at <= now()`)
+}
+
+func (s *Store) ExpiredLogin(ctx context.Context, id string) (Login, error) {
+	return s.scanLogin(s.db.QueryRowContext(ctx, `SELECT `+loginColumns+` FROM logins WHERE id = $1 AND expires_at <= now()`, id))
 }
 
 func (s *Store) FinishLogin(ctx context.Context, id string, signedIn service.SignedIn) error {

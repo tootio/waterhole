@@ -1,6 +1,7 @@
 package hub_test
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -207,6 +208,47 @@ func TestSigningInAgain(t *testing.T) {
 	w.ok(err)
 }
 
+// A session renews its tokens whenever it has to.
+func TestSigningOutTakesTheLatestTokens(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	session.Leaving = func() { w.ok(session.Vault.Save(context.Background(), []byte("renewed"))) }
+	w.connect(account.ID, "!room")
+	w.ok(w.hub.RemoveAccount(t.Context(), account.ID))
+	if !w.service.HasSignedOut("renewed") || w.service.HasSignedOut("secret of bot") {
+		t.Error(w.service.SignedOut)
+	}
+
+	account, session = w.account("bot")
+	id, err := w.login(account.ID, "bot")
+	w.ok(err)
+	w.ok(session.Vault.Save(t.Context(), []byte("renewed again")))
+	_, err = w.hub.ConfirmLogin(t.Context(), id)
+	w.ok(err)
+	if !w.service.HasSignedOut("renewed again") || w.service.HasSignedOut("secret of bot") {
+		t.Error(w.service.SignedOut)
+	}
+}
+
+func TestASignInThatExpiresWhileItIsConfirmed(t *testing.T) {
+	w := setUp(t)
+	account, _ := w.account("bot")
+	id, err := w.login(account.ID, "bot")
+	w.ok(err)
+	cleaned := make(chan struct{})
+	w.service.SigningOut = sync.OnceFunc(func() { // of the old session
+		w.store.Age(t)
+		go func() { w.hub.CleanUp(context.Background()); close(cleaned) }()
+		time.Sleep(100 * time.Millisecond)
+	})
+	_, err = w.hub.ConfirmLogin(t.Context(), id)
+	w.ok(err)
+	<-cleaned
+	if len(w.service.SignedOut) != 1 {
+		t.Errorf("only the old session should be signed out: %v", w.service.SignedOut)
+	}
+}
+
 func TestStartingAgain(t *testing.T) {
 	w := setUp(t)
 	account, _ := w.account("bot")
@@ -275,6 +317,30 @@ func TestRemovingAnAccountAtOnce(t *testing.T) {
 		t.Error("should leave and sign out")
 	}
 	w.ok(w.hub.RemoveAccount(t.Context(), account.ID)) // gone already
+}
+
+func TestRemovingAnAccountNobodyWaitsFor(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	w.connect(account.ID, "!one")
+	w.connect(account.ID, "!two")
+	ctx, cancel := context.WithCancel(t.Context())
+	session.Leaving = cancel
+	w.ok(w.hub.RemoveAccount(ctx, account.ID))
+	if !session.Has("leave !one") || !session.Has("leave !two") {
+		t.Errorf("should leave all rooms: %v", session.Log)
+	}
+}
+
+func TestLosingARoom(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	channel := w.connect(account.ID, "!room")
+	session.Listener.Left(t.Context(), "!elsewhere")
+	session.Listener.Left(t.Context(), "!room")
+	if len(w.news) != 1 || !w.told(hub.News{Channel: channel, Lost: true}) {
+		t.Errorf("Rails should hear of it: %v", w.news)
+	}
 }
 
 // --- connecting a room -------------------------------------------------------

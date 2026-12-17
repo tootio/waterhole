@@ -30,11 +30,20 @@ func main() {
 	defer stop()
 
 	config, err := readConfig(environment)
-	if err != nil {
-		log.Error("not configured", "error", err)
+	checking := len(os.Args) > 1 && os.Args[1] == "health"
+	quit := func() {
+		// In development, foreman would stop everything else as well (Procfile.dev).
+		if config.local && !checking {
+			log.Warn("chat bots won't work until this is fixed and the chat process started again")
+			<-ctx.Done()
+		}
 		os.Exit(1)
 	}
-	if len(os.Args) > 1 && os.Args[1] == "health" {
+	if err != nil {
+		log.Error("not configured", "error", err)
+		quit()
+	}
+	if checking {
 		os.Exit(health(config))
 	}
 	if !config.enabled {
@@ -46,7 +55,7 @@ func main() {
 	}
 	if err := run(ctx, config, log); err != nil {
 		log.Error("stopped", "error", err)
-		os.Exit(1)
+		quit()
 	}
 }
 

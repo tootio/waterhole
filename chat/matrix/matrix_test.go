@@ -1,8 +1,12 @@
 package matrix
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -12,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"github.com/tootio/waterhole/chat/netguard"
 	"github.com/tootio/waterhole/chat/service"
 )
 
@@ -53,6 +58,37 @@ func TestNoHomeserver(t *testing.T) {
 	f.status["GET /_matrix/client/versions"] = 404
 	_, err := f.provider.Begin(t.Context(), service.LoginRequest{Server: f.url})
 	kind(t, err, service.Refused, "There is no Matrix homeserver at "+f.url)
+}
+
+func TestLookingWhereTheDomainSendsUs(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/once":
+			http.Redirect(w, r, "/here", http.StatusMovedPermanently)
+		case "/here":
+			io.WriteString(w, `{"found": true}`)
+		default:
+			http.Redirect(w, r, r.URL.Path, http.StatusFound)
+		}
+	}))
+	defer server.Close()
+	p := New("http://waterhole.example", true, zerolog.Nop())
+	var answer struct{ Found bool }
+	if err := p.lookup(t.Context(), p.following(), server.URL+"/once", &answer); err != nil || !answer.Found {
+		t.Error(err)
+	}
+	if err := p.lookup(t.Context(), p.following(), server.URL+"/forever", &answer); err == nil {
+		t.Error("should give up")
+	}
+	// Only there: elsewhere, tokens would go along.
+	if err := p.lookup(t.Context(), p.http, server.URL+"/once", &answer); err == nil {
+		t.Error("should not follow")
+	}
+	// The way there is as guarded as ever.
+	p = New("http://waterhole.example", false, zerolog.Nop())
+	if err := p.lookup(t.Context(), p.following(), server.URL+"/once", &answer); !errors.Is(err, netguard.ErrBlocked) {
+		t.Error(err)
+	}
 }
 
 // --- signing in --------------------------------------------------------------
@@ -208,7 +244,7 @@ func TestTalkingInAnEncryptedRoom(t *testing.T) {
 	encrypted, err := machine.EncryptMegolmEvent(t.Context(), room, event.EventMessage, &event.MessageEventContent{
 		MsgType: event.MsgText, Body: "approve", RelatesTo: (&event.RelatesTo{}).SetReplyTo("$card-1")})
 	f.ok(err)
-	f.syncs <- saying("2", false, map[string]any{"type": "m.room.encrypted", "event_id": "$2", "sender": alice, "origin_server_ts": 1, "content": encrypted})
+	f.syncs <- saying("2", false, map[string]any{"type": "m.room.encrypted", "event_id": "$2", "sender": alice, "origin_server_ts": time.Now().UnixMilli(), "content": encrypted})
 	f.heard.nothing(t)
 	var keys []any
 	f.with(func() {
@@ -228,7 +264,8 @@ func TestTalkingInAnEncryptedRoom(t *testing.T) {
 // --- what happens ------------------------------------------------------------
 
 func text(eventID, sender, body string) map[string]any {
-	return map[string]any{"type": "m.room.message", "event_id": eventID, "sender": sender, "content": map[string]any{"msgtype": "m.text", "body": body}}
+	return map[string]any{"type": "m.room.message", "event_id": eventID, "sender": sender, "origin_server_ts": time.Now().UnixMilli(),
+		"content": map[string]any{"msgtype": "m.text", "body": body}}
 }
 
 func TestWhatIsHeard(t *testing.T) {
@@ -243,13 +280,16 @@ func TestWhatIsHeard(t *testing.T) {
 		t.Fatal(got)
 	}
 
-	reaction := map[string]any{"type": "m.reaction", "event_id": "$r", "sender": alice,
+	reaction := map[string]any{"type": "m.reaction", "event_id": "$r", "sender": alice, "origin_server_ts": time.Now().UnixMilli(),
 		"content": map[string]any{"m.relates_to": map[string]any{"rel_type": "m.annotation", "event_id": "$card", "key": "✅"}}}
 	edit := text("$ed", alice, "* approve")
 	edit["content"].(map[string]any)["m.relates_to"] = map[string]any{"rel_type": "m.replace", "event_id": "$1"}
 	thread := text("$t", alice, "reject")
 	thread["content"].(map[string]any)["m.relates_to"] = map[string]any{"rel_type": "m.thread", "event_id": "$card", "m.in_reply_to": map[string]any{"event_id": "$latest"}}
-	f.syncs <- saying("2", false, text("$own", bot, "mine"), edit, map[string]any{"type": "m.room.message", "event_id": "$bad", "sender": alice, "content": map[string]any{"body": 1}},
+	// From before we were down for days.
+	late := text("$late", alice, "approve")
+	late["origin_server_ts"] = time.Now().Add(-25 * time.Hour).UnixMilli()
+	f.syncs <- saying("2", false, text("$own", bot, "mine"), late, edit, map[string]any{"type": "m.room.message", "event_id": "$bad", "sender": alice, "content": map[string]any{"body": 1}},
 		text("$1", alice, "> <@bot> card\n> more\n\nlink 1-ABC"), reaction, thread)
 	for _, want := range []string{
 		"text " + alice + "  link 1-ABC protected=false",
@@ -261,8 +301,8 @@ func TestWhatIsHeard(t *testing.T) {
 		}
 	}
 
-	// More than fits in a sync.
-	f.with(func() { f.messages = []any{text("$missed", alice, "missed")} })
+	// More than fits in a sync. The homeserver has a moment.
+	f.with(func() { f.messages, f.failures = []any{text("$missed", alice, "missed")}, 1 })
 	f.syncs <- saying("3", true, text("$latest", alice, "latest"))
 	if a, b := f.heard.next(t), f.heard.next(t); !strings.Contains(a+b, "latest") || !strings.Contains(a+b, "missed") {
 		t.Error(a, b)
@@ -284,6 +324,34 @@ func TestWhatIsHeard(t *testing.T) {
 		t.Error(next, err)
 	}
 	s.close()
+}
+
+type stopping struct {
+	heard
+	stop func()
+}
+
+func (l stopping) Happened(ctx context.Context, e service.Event) {
+	l.stop()
+	l.heard.Happened(ctx, e)
+}
+
+func TestWhatWasCutOffComesAgain(t *testing.T) {
+	f := setUp(t)
+	s := f.signIn()
+	f.ok(s.Prepare(t.Context()))
+	ctx, stop := context.WithCancel(t.Context())
+	s.listener = stopping{f.heard, stop}
+	f.syncs <- entering("1")
+	f.syncs <- saying("2", false, text("$1", alice, "approve"))
+	s.Run(ctx)
+
+	s = f.open()
+	f.ok(s.Prepare(t.Context()))
+	defer s.close()
+	if next, err := s.client.Store.LoadNextBatch(t.Context(), bot); err != nil || next != "1" {
+		t.Errorf("should go on from 1, not %q: %v", next, err)
+	}
 }
 
 // --- rooms -------------------------------------------------------------------

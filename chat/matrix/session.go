@@ -404,7 +404,12 @@ func (s *syncer) ProcessResponse(ctx context.Context, res *mautrix.RespSync, sin
 	for room := range res.Rooms.Leave {
 		s.session.listener.Left(ctx, string(room))
 	}
-	return s.store.SyncStore.SaveNextBatch(context.WithoutCancel(ctx), s.session.user, s.store.next)
+	// Cut off in the middle, so some of it was not dealt with. It comes again after the
+	// next start, and what was kept already is not kept twice (store.Record).
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return s.store.SyncStore.SaveNextBatch(ctx, s.session.user, s.store.next)
 }
 
 // changedTo tells whether one of these events is our own new membership.
@@ -425,7 +430,7 @@ const maxPages = 50
 func (s *syncer) fill(ctx context.Context, room id.RoomID, from, to string) {
 	ctx = context.WithValue(ctx, mautrix.SyncTokenContextKey, from)
 	for range maxPages {
-		page, err := s.session.client.Messages(ctx, room, from, to, mautrix.DirectionForward, nil, eventsPerSync)
+		page, err := s.page(ctx, room, from, to)
 		if err != nil {
 			s.session.provider.log.Warn().Err(err).Msg("Can't read what was missed in a room")
 			return
@@ -448,6 +453,28 @@ func (s *syncer) fill(ctx context.Context, room id.RoomID, from, to string) {
 	}
 }
 
+// page is one answer full of them. Nobody asks for these again, so a hiccup must not
+// be the end of it. But everything else has to wait meanwhile.
+func (s *syncer) page(ctx context.Context, room id.RoomID, from, to string) (*mautrix.RespMessages, error) {
+	const attempts = 4
+	for attempt := 1; ; attempt++ {
+		page, err := s.session.client.Messages(ctx, room, from, to, mautrix.DirectionForward, nil, eventsPerSync)
+		if err = explain(err); attempt == attempts || !service.Is(err, service.Unavailable, service.RateLimited) {
+			return page, err
+		}
+		wait := time.Duration(1<<(attempt-1)) * time.Second
+		var e *service.Error
+		if errors.As(err, &e) {
+			wait = min(max(wait, e.RetryAfter), 30*time.Second)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+}
+
 func (s *syncer) OnFailedSync(_ *mautrix.RespSync, err error) (time.Duration, error) {
 	err = explain(err)
 	if service.Is(err, service.SignedOut) {
@@ -463,13 +490,17 @@ func (s *syncer) OnFailedSync(_ *mautrix.RespSync, err error) (time.Duration, er
 	return wait, nil
 }
 
+// What is older than this decides nothing any more. Rails has the same rule for bots
+// that were out of work (Chat::Run::OLD_NEWS), but can't tell that we were.
+const oldNews = 24 * time.Hour
+
 // happened hands on what people say. Written by anyone in the room, with any
 // client: no shape is guaranteed.
 func (s *syncer) happened(ctx context.Context, e *event.Event) {
 	// The first sync brings what was said before the bot came, or before it was
 	// signed in again. Old news must not decide anything now.
 	if ctx.Value(mautrix.SyncTokenContextKey) == "" || e.Sender == s.session.user ||
-		!valid(string(e.ID), "$") || !valid(string(e.Sender), "@") {
+		time.Since(time.UnixMilli(e.Timestamp)) > oldNews || !valid(string(e.ID), "$") || !valid(string(e.Sender), "@") {
 		return
 	}
 	out := service.Event{ID: string(e.ID), Room: string(e.RoomID), Sender: string(e.Sender)}

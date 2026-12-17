@@ -27,10 +27,15 @@ const missingGrace = time.Hour
 // After this, an account goes even if its homeserver can't be told.
 const missingAtMost = 7 * 24 * time.Hour
 
+// How long removing an account may take. It leaves one room after the other.
+const removeWithin = 10 * time.Minute
+
 // News tells Rails where to look. Nothing more: it asks for the rest.
 type News struct {
 	Account int64 `json:"account,omitempty"`
 	Channel int64 `json:"channel,omitempty"`
+	// The account is not in the channel's room any more.
+	Lost bool `json:"lost,omitempty"`
 }
 
 type Hub struct {
@@ -226,8 +231,8 @@ func (h *Hub) ConfirmLogin(ctx context.Context, id string) (AccountInfo, error) 
 			h.remove(h.ctx, account, true)
 		} else if service.Is(err, service.SignedOut, service.Refused) {
 			h.signedOut(account.ID)
-		} else {
-			h.run(account) // keeps trying
+		} else if latest, e := h.store.Account(h.ctx, account.ID); e == nil {
+			h.run(latest) // keeps trying, with the tokens it may have renewed just now
 		}
 		return AccountInfo{}, err
 	}
@@ -247,11 +252,12 @@ func (h *Hub) create(ctx context.Context, login store.Login, signedIn service.Si
 }
 
 func (h *Hub) renew(ctx context.Context, login store.Login, signedIn service.SignedIn) (store.Account, error) {
+	// First, since it may be renewing its tokens, and the old ones sign nobody out.
+	h.halt(login.AccountID)
 	old, err := h.store.Account(ctx, login.AccountID)
 	if err != nil {
 		return old, gone(err, "This account")
 	}
-	h.halt(old.ID)
 	h.signOut(old.Provider, old.Secret)
 	if err := h.store.Renew(ctx, old.ID, signedIn); err != nil {
 		return old, err
@@ -305,6 +311,10 @@ func (h *Hub) RemoveAccount(ctx context.Context, id int64) error {
 		return err
 	}
 	defer h.lockAccount(account.Provider, account.Name)()
+	// Whoever asked may give up waiting. But once signed out, it could never leave the
+	// rooms it is still in.
+	ctx, cancel := context.WithTimeout(h.ctx, removeWithin)
+	defer cancel()
 	return h.remove(ctx, account, true)
 }
 
@@ -323,6 +333,10 @@ func (h *Hub) remove(ctx context.Context, account store.Account, anyway bool) er
 		}
 	}
 	h.halt(account.ID)
+	// It may have renewed its tokens since, and the old ones sign nobody out.
+	if latest, err := h.store.Account(ctx, account.ID); err == nil {
+		account = latest
+	}
 	if err := h.signOut(account.Provider, account.Secret); err != nil && !anyway {
 		h.run(account)
 		return err
@@ -494,13 +508,24 @@ func (h *Hub) CleanUp(ctx context.Context) {
 }
 
 func (h *Hub) cleanLogins(ctx context.Context) error {
-	logins, err := h.store.ExpiredLogins(ctx)
-	for _, login := range logins {
-		unlock := h.lockLogin(login.ID)
-		err = errors.Join(err, h.discard(ctx, login))
-		unlock()
+	ids, err := h.store.ExpiredLogins(ctx)
+	for _, id := range ids {
+		err = errors.Join(err, h.cleanLogin(ctx, id))
 	}
 	return err
+}
+
+func (h *Hub) cleanLogin(ctx context.Context, id string) error {
+	defer h.lockLogin(id)()
+	// Only now: someone may have been finishing or confirming it this moment. Then it
+	// has tokens to give back, or they are an account's and must be left alone.
+	login, err := h.store.ExpiredLogin(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return h.discard(ctx, login)
 }
 
 func (h *Hub) cleanAccounts(ctx context.Context) error {

@@ -304,11 +304,11 @@ func (h *Hub) greet(ctx context.Context, accountID int64, room string) error {
 func (l listener) Left(ctx context.Context, room string) {
 	h := l.hub
 	l.report("note a lost room", h.store.DeleteVisit(ctx, l.account, room))
-	// The next check finds out, and tells the owner what to do.
+	// Rails then checks the room, and tells the owner what to do.
 	channels, err := h.store.ChannelsIn(ctx, l.account, room)
 	l.report("note a lost room", err)
 	for _, channel := range channels {
-		h.news(News{Channel: channel})
+		h.news(News{Channel: channel, Lost: true})
 	}
 }
 

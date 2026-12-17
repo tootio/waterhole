@@ -29,9 +29,10 @@ func readConfig(env func(string) string) (config, error) {
 		local:  env("RAILS_ENV") == "development" || env("RAILS_ENV") == "test",
 		socket: cmp.Or(env("WATERHOLE_CHAT_SOCKET"), "tmp/sockets/chat.sock"),
 	}
-	// As ActiveModel::Type::Boolean has it.
+	// Exactly as ActiveModel::Type::Boolean has it, for which "False" is true: Rails
+	// must not show bots that this doesn't run.
 	switch env("WATERHOLE_CHAT_BOTS") {
-	case "", "0", "f", "F", "false", "FALSE", "off", "OFF", "False", "Off":
+	case "", "0", "f", "F", "false", "FALSE", "off", "OFF":
 		return c, nil
 	}
 	c.enabled = true

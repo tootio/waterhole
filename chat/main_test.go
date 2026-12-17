@@ -30,6 +30,10 @@ func TestNothingIsNeededWhileChatBotsAreOff(t *testing.T) {
 			t.Error("a container with nothing to do is healthy")
 		}
 	}
+	// For Rails, only those above mean off.
+	if c, _ := readConfig(env(map[string]string{"WATERHOLE_CHAT_BOTS": "False"})); !c.enabled {
+		t.Error("Rails shows chat bots")
+	}
 }
 
 func TestWhatIsMissingIsNamed(t *testing.T) {

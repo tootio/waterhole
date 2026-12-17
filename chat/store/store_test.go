@@ -3,6 +3,7 @@ package store_test
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,8 +52,8 @@ func TestSecretsSurviveAndAreEncrypted(t *testing.T) {
 	}
 	s = must[*store.Store](t)(store.Open(ctx, config, other))
 	defer s.Close()
-	if _, err := s.Account(ctx, a.ID); err == nil {
-		t.Error("another key should not open it")
+	if _, err := s.Account(ctx, a.ID); err == nil || !strings.Contains(err.Error(), "drop the chat process's database") {
+		t.Error("another key should not open it, and it should say what to do:", err)
 	}
 }
 

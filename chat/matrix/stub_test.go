@@ -53,6 +53,7 @@ type homeserver struct {
 	bodies   map[string]json.RawMessage
 	syncs    chan any
 	messages []any
+	failures int // of reading messages, before it works
 }
 
 func newHomeserver(t *testing.T) *homeserver {
@@ -133,7 +134,14 @@ func newHomeserver(t *testing.T) *homeserver {
 	})
 	route("PUT /_matrix/client/v3/rooms/{room}/send/{type}/{key}", func(r *http.Request) any { return map[string]any{"event_id": "$" + r.PathValue("key")} })
 	route("PUT /_matrix/client/v3/rooms/{room}/redact/{event}/{key}", func(r *http.Request) any { return map[string]any{"event_id": "$" + r.PathValue("key")} })
-	route("GET /_matrix/client/v3/rooms/{room}/messages", func(*http.Request) any { return map[string]any{"chunk": h.messages, "start": "x"} })
+	router.HandleFunc("GET /_matrix/client/v3/rooms/{room}/messages", func(w http.ResponseWriter, r *http.Request) {
+		if h.failures > 0 {
+			h.failures--
+			w.WriteHeader(502)
+			return
+		}
+		answer(w, map[string]any{"chunk": h.messages, "start": "x"})
+	})
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/_matrix/client/v3/sync" {

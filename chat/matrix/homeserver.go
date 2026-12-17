@@ -40,7 +40,7 @@ func (p *Provider) homeserver(ctx context.Context, input string) (string, error)
 				BaseURL string `json:"base_url"`
 			} `json:"m.homeserver"`
 		}
-		if p.lookup(ctx, own+"/.well-known/matrix/client", &known) == nil {
+		if p.lookup(ctx, p.following(), own+"/.well-known/matrix/client", &known) == nil {
 			if told := p.baseURL(known.Homeserver.BaseURL); told != "" {
 				candidate = told
 			}
@@ -53,7 +53,7 @@ func (p *Provider) homeserver(ctx context.Context, input string) (string, error)
 	var versions struct {
 		Versions []string `json:"versions"`
 	}
-	err := p.lookup(ctx, candidate+"/_matrix/client/versions", &versions)
+	err := p.lookup(ctx, p.http, candidate+"/_matrix/client/versions", &versions)
 	if errors.Is(err, netguard.ErrBlocked) {
 		return "", service.NewError(service.Refused, cut(input, 100)+" is not on the public internet.")
 	} else if err != nil || len(versions.Versions) == 0 {
@@ -90,13 +90,27 @@ func (p *Provider) webURL(input string) bool {
 	return err == nil && u.Host != "" && (u.Scheme == "https" || p.local && u.Scheme == "http")
 }
 
-func (p *Provider) lookup(ctx context.Context, url string, into any) error {
+// following is a client for an address that is often elsewhere: many domains send
+// everything on to www. It carries no tokens, and each connection on the way is
+// checked as usual (netguard).
+func (p *Provider) following() *http.Client {
+	client := *p.http
+	client.CheckRedirect = func(_ *http.Request, via []*http.Request) error {
+		if len(via) > 3 {
+			return errors.New("too many redirects")
+		}
+		return nil
+	}
+	return &client
+}
+
+func (p *Provider) lookup(ctx context.Context, client *http.Client, url string, into any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("User-Agent", p.userAgent())
-	res, err := p.http.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return err
 	}

@@ -19,6 +19,8 @@ type Provider struct {
 	// For the next session that gets opened.
 	PrepareError error
 	SignOutError error
+	// While an account is being signed out.
+	SigningOut func()
 }
 
 func New() *Provider { return &Provider{Sessions: map[string]*Session{}} }
@@ -43,6 +45,9 @@ func (p *Provider) Finish(ctx context.Context, pending []byte, answer service.An
 }
 
 func (p *Provider) SignOut(_ context.Context, secret []byte) error {
+	if p.SigningOut != nil {
+		p.SigningOut()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.SignOutError != nil {
@@ -52,10 +57,10 @@ func (p *Provider) SignOut(_ context.Context, secret []byte) error {
 	return nil
 }
 
-func (p *Provider) Open(account service.Account, _ service.Vault, listener service.Listener) (service.Session, error) {
+func (p *Provider) Open(account service.Account, vault service.Vault, listener service.Listener) (service.Session, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := &Session{Account: account, Listener: listener, prepare: p.PrepareError, end: make(chan error, 1),
+	s := &Session{Account: account, Vault: vault, Listener: listener, prepare: p.PrepareError, end: make(chan error, 1),
 		Refuse: map[string]string{}, In: map[string]bool{}}
 	p.PrepareError = nil
 	p.Sessions[account.Name] = s
@@ -76,6 +81,7 @@ func (p *Provider) HasSignedOut(secret string) bool {
 
 type Session struct {
 	Account  service.Account
+	Vault    service.Vault
 	Listener service.Listener
 	prepare  error
 	end      chan error
@@ -85,6 +91,8 @@ type Session struct {
 	Refuse map[string]string
 	In     map[string]bool
 	Log    []string
+	// While it leaves a room.
+	Leaving func()
 	// For the next message.
 	SendError error
 	sent      int
@@ -134,7 +142,13 @@ func (s *Session) Join(_ context.Context, room string) error {
 	return nil
 }
 
-func (s *Session) Leave(_ context.Context, room string) error {
+func (s *Session) Leave(ctx context.Context, room string) error {
+	if s.Leaving != nil {
+		s.Leaving()
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	s.With(func() { delete(s.In, room); s.note("leave %s", room) })
 	return nil
 }

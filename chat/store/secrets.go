@@ -52,7 +52,8 @@ func (k Keys) open(place string, sealed []byte) ([]byte, error) {
 	}
 	plain, err := aead.Open(nil, sealed[:aead.NonceSize()], sealed[aead.NonceSize():], []byte(place))
 	if err != nil {
-		return nil, fmt.Errorf("can't decrypt %s, was WATERHOLE_CHAT_KEY changed? %w", place, err)
+		return nil, fmt.Errorf("can't decrypt %s. WATERHOLE_CHAT_KEY must be the one it was encrypted with; "+
+			"if that is lost, drop the chat process's database, restart Waterhole and set up the bots anew: %w", place, err)
 	}
 	return plain, nil
 }

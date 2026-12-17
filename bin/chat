@@ -3,11 +3,13 @@
 set -e
 cd "$(dirname "$0")/.."
 
-if ! command -v go > /dev/null; then
-  # Quitting would take the other processes down with it.
-  echo "Go is not installed, so chat bots won't work. The version is in mise.toml."
+# Quitting would take the other processes down with it.
+without_bots() {
+  echo "$1, so chat bots won't work."
   exec tail -f /dev/null
-fi
+}
+
+command -v go > /dev/null || without_bots "Go is not installed (the version is in mise.toml)"
 
 # As Rails does: what is set already wins, then .env.development.local.
 for file in .env.development.local .env.development; do
@@ -21,5 +23,5 @@ done
 export RAILS_ENV="${RAILS_ENV:-development}" WATERHOLE_HOST="${WATERHOLE_HOST:-localhost:3000}"
 
 mkdir -p tmp/sockets
-go build -C chat -o ../tmp/waterhole-chat .
+go build -C chat -o ../tmp/waterhole-chat . || without_bots "The chat process can't be built"
 exec tmp/waterhole-chat

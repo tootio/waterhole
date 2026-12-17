@@ -126,7 +126,7 @@ func TestSigningIn(t *testing.T) {
 		t.Errorf("%+v", account)
 	}
 	_, err = w.hub.ConfirmLogin(t.Context(), login.ID)
-	w.kind(err, service.NotFound)
+	w.kind(err, service.Refused)
 	if w.service.HasSignedOut("secret of bot") {
 		t.Error("should still be signed in")
 	}
@@ -151,7 +151,7 @@ func TestASignInNobodyConfirms(t *testing.T) {
 	w.ok(err)
 	w.store.Age(t)
 	_, err = w.hub.ConfirmLogin(t.Context(), id)
-	w.kind(err, service.NotFound)
+	w.kind(err, service.Refused)
 	w.hub.CleanUp(t.Context())
 	if !w.service.HasSignedOut("secret of forgotten") {
 		t.Error("should be signed out")
@@ -241,7 +241,7 @@ func TestWhatRailsNoLongerHasGoesAway(t *testing.T) {
 	w.service.SignOutError = nil
 	w.hub.CleanUp(t.Context())
 	_, err = w.hub.Account(t.Context(), account.ID)
-	w.kind(err, service.NotFound)
+	w.kind(err, service.Refused)
 	if !w.service.HasSignedOut("secret of bot") {
 		t.Error("should be signed out")
 	}

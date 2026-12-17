@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,7 +39,9 @@ func TestTheWholeWay(t *testing.T) {
 			t.Fatalf("%s %s: HTTP %d %s", method, path, res.StatusCode, text)
 		}
 		var answer map[string]any
-		if err := json.Unmarshal(text, &answer); err != nil {
+		decoder := json.NewDecoder(bytes.NewReader(text))
+		decoder.UseNumber() // ids are too long for a float's usual format
+		if err := decoder.Decode(&answer); err != nil {
 			t.Fatalf("%s %s: %s", method, path, text)
 		}
 		return answer
@@ -89,7 +92,7 @@ func TestTheWholeWay(t *testing.T) {
 	limited := ask(422, "POST", channel+"/messages", `{"key": "2", "text": "hi"}`)
 	is(limited["error"], "rate_limited")
 	is(limited["retry_after"], 2)
-	is(ask(422, "GET", "/v1/channels/999", "")["error"], "not_found")
+	is(ask(422, "GET", "/v1/channels/999", "")["error"], "refused")
 	for _, bad := range [][3]string{
 		{"GET", "/v1/channels/x", ""}, {"GET", channel + "/events?after=x", ""}, {"POST", channel + "/messages", "{"},
 		{"POST", channel + "/messages", `{"text": "no key"}`}, {"PUT", "/v1/inventory", `{"accounts": []}`},
@@ -98,5 +101,5 @@ func TestTheWholeWay(t *testing.T) {
 	}
 	ask(200, "PUT", "/v1/inventory", `{"accounts": [], "channels": []}`)
 	ask(200, "DELETE", account, "")
-	is(ask(422, "GET", account, "")["error"], "not_found")
+	is(ask(422, "GET", account, "")["error"], "refused")
 }

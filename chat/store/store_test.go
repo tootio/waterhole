@@ -207,3 +207,24 @@ func TestAccountsHaveDatabasesOfTheirOwn(t *testing.T) {
 		t.Error("the other one should be untouched:", err)
 	}
 }
+
+// An id that Rails remembers must never come to mean something else, not even
+// when this database was lost and begins anew.
+func TestIDsDontBeginAgain(t *testing.T) {
+	ids := map[int64]bool{}
+	for range 2 {
+		s := storetest.Open(t)
+		account, err := s.CreateAccount(t.Context(), "matrix", service.SignedIn{Name: "@bot:example.org", Server: "x", Secret: []byte("x")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		channel, err := s.CreateChannel(t.Context(), account.ID, "!room:example.org")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[account.ID], ids[channel.ID] = true, true
+	}
+	if len(ids) != 4 {
+		t.Error("ids were used again:", ids)
+	}
+}

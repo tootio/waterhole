@@ -2,9 +2,12 @@
 -- go below it as ALTER TABLE ... ADD COLUMN IF NOT EXISTS.
 --
 -- secret and identity columns are encrypted (secrets.go).
+--
+-- Rails keeps the ids of accounts and channels. They are random, so that if this
+-- database is lost, an old id doesn't come to mean another instance's room.
 
 CREATE TABLE IF NOT EXISTS accounts (
-  id bigserial PRIMARY KEY,
+  id bigint PRIMARY KEY,
   provider text NOT NULL,
   name text NOT NULL,
   server text NOT NULL,
@@ -40,7 +43,7 @@ CREATE TABLE IF NOT EXISTS logins (
 
 -- One account in one room, for one bot. Two bots may share both.
 CREATE TABLE IF NOT EXISTS channels (
-  id bigserial PRIMARY KEY,
+  id bigint PRIMARY KEY DEFAULT 1 + floor(random() * 9e15)::bigint,
   account_id bigint NOT NULL REFERENCES accounts ON DELETE CASCADE,
   room text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()

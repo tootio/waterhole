@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"sync"
 	"time"
 
@@ -152,16 +153,12 @@ func (s *Store) AccountNamed(ctx context.Context, provider, name string) (Accoun
 }
 
 func (s *Store) CreateAccount(ctx context.Context, provider string, signedIn service.SignedIn) (Account, error) {
-	var account Account
-	// The id is part of what the secret is encrypted for.
-	var id int64
-	if err := s.db.QueryRowContext(ctx, `SELECT nextval('accounts_id_seq')`).Scan(&id); err != nil {
-		return account, err
-	}
+	// Random, see schema.sql. Made here because the secret is encrypted for it.
+	id := 1 + rand.Int64N(9e15)
 	_, err := s.db.ExecContext(ctx, `INSERT INTO accounts (id, provider, name, server, secret) VALUES ($1, $2, $3, $4, $5)`,
 		id, provider, signedIn.Name, signedIn.Server, s.Keys.seal(accountPlace(id), signedIn.Secret))
 	if err != nil {
-		return account, err
+		return Account{}, err
 	}
 	return s.Account(ctx, id)
 }
@@ -261,7 +258,7 @@ type Login struct {
 }
 
 func (s *Store) CreateLogin(ctx context.Context, login Login) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO logins (id, provider, account_id, secret, expires_at) VALUES ($1, $2, nullif($3, 0), $4, $5)`,
+	_, err := s.db.ExecContext(ctx, `INSERT INTO logins (id, provider, account_id, secret, expires_at) VALUES ($1, $2, nullif($3::bigint, 0), $4, $5)`,
 		login.ID, login.Provider, login.AccountID, s.Keys.seal("login "+login.ID, login.Secret), login.ExpiresAt)
 	return err
 }
@@ -449,7 +446,7 @@ func (s *Store) Record(ctx context.Context, accountID, channelID int64, event se
 	s.numbering.Lock()
 	defer s.numbering.Unlock()
 	_, err := s.db.ExecContext(ctx, `INSERT INTO events (account_id, channel_id, room, event_id, sender, kind, target, text)
-		VALUES ($1, nullif($2, 0), $3, $4, $5, $6, nullif($7, ''), $8) ON CONFLICT DO NOTHING`,
+		VALUES ($1, nullif($2::bigint, 0), $3, $4, $5, $6, nullif($7, ''), $8) ON CONFLICT DO NOTHING`,
 		accountID, channelID, event.Room, event.ID, event.Sender, event.Kind, event.Target, event.Text)
 	return err
 }
@@ -467,7 +464,7 @@ const maxEvents = 100
 // Events after a number, and the number to go on from. What comes up to `after`
 // has been dealt with, and is deleted. A negative one means from now on.
 func (s *Store) Events(ctx context.Context, accountID, channelID, after int64) ([]Event, int64, error) {
-	const mine = ` account_id = $1 AND channel_id IS NOT DISTINCT FROM nullif($2, 0)`
+	const mine = ` account_id = $1 AND channel_id IS NOT DISTINCT FROM nullif($2::bigint, 0)`
 	if after < 0 {
 		// Not the sequence's value: that is only the latest number of all.
 		var last int64

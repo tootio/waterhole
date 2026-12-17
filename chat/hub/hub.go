@@ -514,9 +514,10 @@ func (h *Hub) cleanAccounts(ctx context.Context) error {
 }
 
 // gone turns "no such row" into an answer.
+// gone: whoever asks has to start over, so this is no service.NotFound.
 func gone(err error, what string) error {
 	if errors.Is(err, store.ErrNotFound) {
-		return service.NewError(service.NotFound, what+" no longer exists.")
+		return service.NewError(service.Refused, what+" no longer exists.")
 	}
 	return err
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tootio/waterhole/chat/service"
+	"github.com/tootio/waterhole/chat/store"
 )
 
 // turns shares one account's allowance of messages between its channels.
@@ -19,9 +20,9 @@ type turns struct {
 	mu        sync.Mutex
 	now       func() time.Time
 	notBefore time.Time
-	served    map[int64]time.Time
+	served    map[store.ID]time.Time
 	// Turned away, and since when.
-	waiting map[int64]time.Time
+	waiting map[store.ID]time.Time
 }
 
 const (
@@ -35,10 +36,10 @@ const (
 )
 
 func newTurns() *turns {
-	return &turns{now: time.Now, served: map[int64]time.Time{}, waiting: map[int64]time.Time{}}
+	return &turns{now: time.Now, served: map[store.ID]time.Time{}, waiting: map[store.ID]time.Time{}}
 }
 
-func (t *turns) take(channel int64) error {
+func (t *turns) take(channel store.ID) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := t.now()
@@ -60,7 +61,7 @@ func (t *turns) take(channel int64) error {
 }
 
 // result looks at how it went: the service may have had enough.
-func (t *turns) result(channel int64, err error) {
+func (t *turns) result(channel store.ID, err error) {
 	var e *service.Error
 	if !errors.As(err, &e) || e.Kind != service.RateLimited {
 		return

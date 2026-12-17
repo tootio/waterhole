@@ -30,6 +30,7 @@ import (
 	"github.com/tootio/waterhole/chat/hub"
 	"github.com/tootio/waterhole/chat/matrix"
 	"github.com/tootio/waterhole/chat/service"
+	"github.com/tootio/waterhole/chat/store"
 	"github.com/tootio/waterhole/chat/store/storetest"
 )
 
@@ -178,7 +179,7 @@ type events struct {
 
 func TestAgainstARealHomeserver(t *testing.T) {
 	c := check{T: t}
-	store := storetest.Open(t)
+	db := storetest.Open(t)
 	level := zerolog.WarnLevel
 	if os.Getenv("DEBUG") != "" {
 		level = zerolog.DebugLevel
@@ -186,7 +187,7 @@ func TestAgainstARealHomeserver(t *testing.T) {
 	start := func() func() {
 		log := slog.New(slog.NewTextHandler(t.Output(), nil))
 		provider := matrix.New("http://localhost:3100", true, zerolog.New(os.Stderr).Level(level))
-		h := hub.New(store.Store, map[string]service.Provider{"matrix": provider}, func(hub.News) {}, log)
+		h := hub.New(db.Store, map[string]service.Provider{"matrix": provider}, func(hub.News) {}, log)
 		if err := h.Start(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -216,7 +217,7 @@ func TestAgainstARealHomeserver(t *testing.T) {
 	if login.Name != string(bot) {
 		t.Fatal(login.Name)
 	}
-	var account struct{ ID int64 }
+	var account struct{ ID store.ID }
 	c.must("POST", "/v1/logins/"+login.ID+"/confirm", nil, &account)
 	path := fmt.Sprint("/v1/accounts/", account.ID)
 	defer func() { c.must("DELETE", path, nil, nil) }()
@@ -262,7 +263,7 @@ func TestAgainstARealHomeserver(t *testing.T) {
 	}
 	connect := func() string {
 		var channel struct {
-			ID   int64
+			ID   store.ID
 			Name string
 		}
 		c.must("POST", path+"/channels", map[string]any{"room": secure}, &channel)
@@ -334,8 +335,8 @@ func TestAgainstARealHomeserver(t *testing.T) {
 	})
 
 	// What Rails no longer has.
-	store.Age(t)
-	c.must("PUT", "/v1/inventory", map[string]any{"accounts": []int64{account.ID}, "channels": []int64{}}, nil)
+	db.Age(t)
+	c.must("PUT", "/v1/inventory", map[string]any{"accounts": []store.ID{account.ID}, "channels": []store.ID{}}, nil)
 	if err := c.ask("GET", one, nil, nil); err == nil {
 		t.Error("the channel should be gone")
 	}

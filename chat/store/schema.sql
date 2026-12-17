@@ -3,11 +3,10 @@
 --
 -- secret and identity columns are encrypted (secrets.go).
 --
--- Rails keeps the ids of accounts and channels. They are random, so that if this
--- database is lost, an old id doesn't come to mean another instance's room.
+-- Rails keeps the ids of accounts and channels (id.go).
 
 CREATE TABLE IF NOT EXISTS accounts (
-  id bigint PRIMARY KEY,
+  id uuid PRIMARY KEY,
   provider text NOT NULL,
   name text NOT NULL,
   server text NOT NULL,
@@ -33,7 +32,7 @@ CREATE TABLE IF NOT EXISTS logins (
   id text PRIMARY KEY,
   provider text NOT NULL,
   -- For signing in again: the only account this may be.
-  account_id bigint REFERENCES accounts ON DELETE CASCADE,
+  account_id uuid REFERENCES accounts ON DELETE CASCADE,
   -- What the provider needs to finish, then the account's secret.
   secret bytea NOT NULL,
   name text,
@@ -43,8 +42,8 @@ CREATE TABLE IF NOT EXISTS logins (
 
 -- One account in one room, for one bot. Two bots may share both.
 CREATE TABLE IF NOT EXISTS channels (
-  id bigint PRIMARY KEY DEFAULT 1 + floor(random() * 9e15)::bigint,
-  account_id bigint NOT NULL REFERENCES accounts ON DELETE CASCADE,
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
   room text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -52,7 +51,7 @@ CREATE INDEX IF NOT EXISTS channels_by_room ON channels (account_id, room);
 
 -- Rooms the account is invited to or in, without a channel.
 CREATE TABLE IF NOT EXISTS visits (
-  account_id bigint NOT NULL REFERENCES accounts ON DELETE CASCADE,
+  account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
   room text NOT NULL,
   invited_at timestamptz NOT NULL DEFAULT now(),
   joined_at timestamptz,
@@ -62,7 +61,7 @@ CREATE TABLE IF NOT EXISTS visits (
 
 -- What was sent, by key. Without a message_id, it is on its way or got lost there.
 CREATE TABLE IF NOT EXISTS messages (
-  channel_id bigint NOT NULL REFERENCES channels ON DELETE CASCADE,
+  channel_id uuid NOT NULL REFERENCES channels ON DELETE CASCADE,
   key text NOT NULL,
   message_id text,
   PRIMARY KEY (channel_id, key)
@@ -73,8 +72,8 @@ CREATE INDEX IF NOT EXISTS messages_by_id ON messages (message_id);
 -- connecting the room.
 CREATE TABLE IF NOT EXISTS events (
   number bigserial PRIMARY KEY,
-  account_id bigint NOT NULL REFERENCES accounts ON DELETE CASCADE,
-  channel_id bigint REFERENCES channels ON DELETE CASCADE,
+  account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
+  channel_id uuid REFERENCES channels ON DELETE CASCADE,
   room text NOT NULL,
   event_id text NOT NULL,
   sender text NOT NULL,
@@ -83,5 +82,5 @@ CREATE TABLE IF NOT EXISTS events (
   text text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS events_once ON events (account_id, coalesce(channel_id, 0), event_id);
+CREATE UNIQUE INDEX IF NOT EXISTS events_once ON events (account_id, coalesce(channel_id, '00000000-0000-0000-0000-000000000000'), event_id);
 CREATE INDEX IF NOT EXISTS events_by_channel ON events (channel_id, number);

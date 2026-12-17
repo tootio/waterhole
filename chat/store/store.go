@@ -8,7 +8,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"sync"
 	"time"
 
@@ -111,7 +110,7 @@ func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 // --- accounts ----------------------------------------------------------------
 
 type Account struct {
-	ID             int64
+	ID             ID
 	Provider       string
 	Name           string
 	Server         string
@@ -138,13 +137,13 @@ func (s *Store) scanAccount(row scanner) (Account, error) {
 	return a, err
 }
 
-func accountPlace(id int64) string { return fmt.Sprintf("account %d", id) }
+func accountPlace(id ID) string { return "account " + id.String() }
 
 func (s *Store) Accounts(ctx context.Context) ([]Account, error) {
 	return list(ctx, s, s.scanAccount, `SELECT `+accountColumns+` FROM accounts ORDER BY id`)
 }
 
-func (s *Store) Account(ctx context.Context, id int64) (Account, error) {
+func (s *Store) Account(ctx context.Context, id ID) (Account, error) {
 	return s.scanAccount(s.db.QueryRowContext(ctx, `SELECT `+accountColumns+` FROM accounts WHERE id = $1`, id))
 }
 
@@ -153,8 +152,8 @@ func (s *Store) AccountNamed(ctx context.Context, provider, name string) (Accoun
 }
 
 func (s *Store) CreateAccount(ctx context.Context, provider string, signedIn service.SignedIn) (Account, error) {
-	// Random, see schema.sql. Made here because the secret is encrypted for it.
-	id := 1 + rand.Int64N(9e15)
+	// Made here because the secret is encrypted for it.
+	id := NewID()
 	_, err := s.db.ExecContext(ctx, `INSERT INTO accounts (id, provider, name, server, secret) VALUES ($1, $2, $3, $4, $5)`,
 		id, provider, signedIn.Name, signedIn.Server, s.Keys.seal(accountPlace(id), signedIn.Secret))
 	if err != nil {
@@ -163,12 +162,12 @@ func (s *Store) CreateAccount(ctx context.Context, provider string, signedIn ser
 	return s.Account(ctx, id)
 }
 
-func (s *Store) SaveSecret(ctx context.Context, id int64, secret []byte) error {
+func (s *Store) SaveSecret(ctx context.Context, id ID, secret []byte) error {
 	return s.exec(ctx, `UPDATE accounts SET secret = $2 WHERE id = $1`, id, s.Keys.seal(accountPlace(id), secret))
 }
 
 // Renew is for an account that was signed in again.
-func (s *Store) Renew(ctx context.Context, id int64, signedIn service.SignedIn) error {
+func (s *Store) Renew(ctx context.Context, id ID, signedIn service.SignedIn) error {
 	if err := s.DropDatabase(ctx, id); err != nil {
 		return err
 	}
@@ -176,15 +175,15 @@ func (s *Store) Renew(ctx context.Context, id int64, signedIn service.SignedIn) 
 		id, s.Keys.seal(accountPlace(id), signedIn.Secret), signedIn.Server)
 }
 
-func (s *Store) MarkSignedOut(ctx context.Context, id int64) error {
+func (s *Store) MarkSignedOut(ctx context.Context, id ID) error {
 	return s.exec(ctx, `UPDATE accounts SET signed_out = true WHERE id = $1`, id)
 }
 
-func (s *Store) Expect(ctx context.Context, id int64, until time.Time) error {
+func (s *Store) Expect(ctx context.Context, id ID, until time.Time) error {
 	return s.exec(ctx, `UPDATE accounts SET expecting_until = $2 WHERE id = $1`, id, until)
 }
 
-func (s *Store) DeleteAccount(ctx context.Context, id int64) error {
+func (s *Store) DeleteAccount(ctx context.Context, id ID) error {
 	if err := s.DropDatabase(ctx, id); err != nil {
 		return err
 	}
@@ -216,7 +215,7 @@ const tooNew = `created_at > now() - interval '5 minutes'`
 
 // Inventory compares with what Rails still has. It drops channels that are gone
 // there, and notes since when accounts are.
-func (s *Store) Inventory(ctx context.Context, accounts, channels []int64) error {
+func (s *Store) Inventory(ctx context.Context, accounts, channels []ID) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -224,21 +223,18 @@ func (s *Store) Inventory(ctx context.Context, accounts, channels []int64) error
 	defer tx.Rollback()
 	for _, step := range []struct {
 		query string
-		ids   []int64
+		ids   []ID
 	}{
-		{`UPDATE accounts SET missing_since = CASE WHEN id = ANY($1) THEN NULL ELSE coalesce(missing_since, now()) END
-			WHERE (id = ANY($1)) = (missing_since IS NOT NULL) AND NOT (missing_since IS NULL AND ` + tooNew + `)`, accounts},
+		{`UPDATE accounts SET missing_since = CASE WHEN id = ANY($1::uuid[]) THEN NULL ELSE coalesce(missing_since, now()) END
+			WHERE (id = ANY($1::uuid[])) = (missing_since IS NOT NULL) AND NOT (missing_since IS NULL AND ` + tooNew + `)`, accounts},
 		// The rooms become visits that have lasted too long already, so that leaving
 		// them is tried until it works.
 		{`INSERT INTO visits (account_id, room, joined_at, greeted)
-			SELECT DISTINCT account_id, room, now() - interval '1 day', true FROM channels WHERE id <> ALL($1) AND NOT (` + tooNew + `)
+			SELECT DISTINCT account_id, room, now() - interval '1 day', true FROM channels WHERE id <> ALL($1::uuid[]) AND NOT (` + tooNew + `)
 			ON CONFLICT (account_id, room) DO NOTHING`, channels},
-		{`DELETE FROM channels WHERE id <> ALL($1) AND NOT (` + tooNew + `)`, channels},
+		{`DELETE FROM channels WHERE id <> ALL($1::uuid[]) AND NOT (` + tooNew + `)`, channels},
 	} {
-		if step.ids == nil {
-			step.ids = []int64{}
-		}
-		if _, err := tx.ExecContext(ctx, step.query, pq.Array(step.ids)); err != nil {
+		if _, err := tx.ExecContext(ctx, step.query, pq.Array(texts(step.ids))); err != nil {
 			return err
 		}
 	}
@@ -250,7 +246,7 @@ func (s *Store) Inventory(ctx context.Context, accounts, channels []int64) error
 type Login struct {
 	ID        string
 	Provider  string
-	AccountID int64  // 0 for a new account
+	AccountID ID     // zero for a new account
 	Name      string // empty until the sign-in is finished
 	Server    string
 	Secret    []byte
@@ -258,20 +254,19 @@ type Login struct {
 }
 
 func (s *Store) CreateLogin(ctx context.Context, login Login) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO logins (id, provider, account_id, secret, expires_at) VALUES ($1, $2, nullif($3::bigint, 0), $4, $5)`,
+	_, err := s.db.ExecContext(ctx, `INSERT INTO logins (id, provider, account_id, secret, expires_at) VALUES ($1, $2, $3, $4, $5)`,
 		login.ID, login.Provider, login.AccountID, s.Keys.seal("login "+login.ID, login.Secret), login.ExpiresAt)
 	return err
 }
 
 func (s *Store) scanLogin(row scanner) (Login, error) {
 	var l Login
-	var account sql.NullInt64
 	var name, server sql.NullString
 	var sealed []byte
-	if err := row.Scan(&l.ID, &l.Provider, &account, &name, &server, &sealed, &l.ExpiresAt); err != nil {
+	if err := row.Scan(&l.ID, &l.Provider, &l.AccountID, &name, &server, &sealed, &l.ExpiresAt); err != nil {
 		return l, notFound(err)
 	}
-	l.AccountID, l.Name, l.Server = account.Int64, name.String, server.String
+	l.Name, l.Server = name.String, server.String
 	var err error
 	l.Secret, err = s.Keys.open("login "+l.ID, sealed)
 	return l, err
@@ -304,27 +299,27 @@ func (s *Store) DeleteLogin(ctx context.Context, id string) error {
 // --- rooms -------------------------------------------------------------------
 
 type Channel struct {
-	ID        int64
-	AccountID int64
+	ID        ID
+	AccountID ID
 	Room      string
 }
 
-func (s *Store) Channel(ctx context.Context, id int64) (Channel, error) {
+func (s *Store) Channel(ctx context.Context, id ID) (Channel, error) {
 	var c Channel
 	err := s.db.QueryRowContext(ctx, `SELECT id, account_id, room FROM channels WHERE id = $1`, id).Scan(&c.ID, &c.AccountID, &c.Room)
 	return c, notFound(err)
 }
 
-func (s *Store) ChannelsIn(ctx context.Context, accountID int64, room string) ([]int64, error) {
+func (s *Store) ChannelsIn(ctx context.Context, accountID ID, room string) ([]ID, error) {
 	return list(ctx, s, scanID, `SELECT id FROM channels WHERE account_id = $1 AND room = $2`, accountID, room)
 }
 
 // Rooms the account has channels in.
-func (s *Store) Rooms(ctx context.Context, accountID int64) ([]string, error) {
+func (s *Store) Rooms(ctx context.Context, accountID ID) ([]string, error) {
 	return list(ctx, s, scanText, `SELECT DISTINCT room FROM channels WHERE account_id = $1`, accountID)
 }
 
-func (s *Store) CreateChannel(ctx context.Context, accountID int64, room string) (Channel, error) {
+func (s *Store) CreateChannel(ctx context.Context, accountID ID, room string) (Channel, error) {
 	c := Channel{AccountID: accountID, Room: room}
 	err := s.db.QueryRowContext(ctx, `WITH visited AS (DELETE FROM visits WHERE account_id = $1 AND room = $2)
 		INSERT INTO channels (account_id, room) VALUES ($1, $2) RETURNING id`, accountID, room).Scan(&c.ID)
@@ -345,18 +340,18 @@ func scanVisit(row scanner) (Visit, error) {
 	return v, notFound(err)
 }
 
-func (s *Store) Visit(ctx context.Context, accountID int64, room string) (Visit, error) {
+func (s *Store) Visit(ctx context.Context, accountID ID, room string) (Visit, error) {
 	return scanVisit(s.db.QueryRowContext(ctx, `SELECT room, joined_at, greeted FROM visits WHERE account_id = $1 AND room = $2`, accountID, room))
 }
 
 // Invitations nobody accepted yet, the latest first.
-func (s *Store) Invitations(ctx context.Context, accountID int64) ([]Visit, error) {
+func (s *Store) Invitations(ctx context.Context, accountID ID) ([]Visit, error) {
 	return list(ctx, s, scanVisit, `SELECT room, joined_at, greeted FROM visits
 		WHERE account_id = $1 AND joined_at IS NULL ORDER BY invited_at DESC`, accountID)
 }
 
 // Visited rooms, the longest first.
-func (s *Store) Visits(ctx context.Context, accountID int64) ([]Visit, error) {
+func (s *Store) Visits(ctx context.Context, accountID ID) ([]Visit, error) {
 	return list(ctx, s, scanVisit, `SELECT room, joined_at, greeted FROM visits
 		WHERE account_id = $1 AND joined_at IS NOT NULL ORDER BY joined_at`, accountID)
 }
@@ -364,7 +359,7 @@ func (s *Store) Visits(ctx context.Context, accountID int64) ([]Visit, error) {
 // How many invitations to remember. Anyone can send them.
 const maxInvitations = 100
 
-func (s *Store) SaveInvitation(ctx context.Context, accountID int64, room string) error {
+func (s *Store) SaveInvitation(ctx context.Context, accountID ID, room string) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO visits (account_id, room) VALUES ($1, $2)
 		ON CONFLICT (account_id, room) DO UPDATE SET invited_at = now(), joined_at = NULL, greeted = false`, accountID, room)
 	if err != nil {
@@ -375,12 +370,12 @@ func (s *Store) SaveInvitation(ctx context.Context, accountID int64, room string
 	return err
 }
 
-func (s *Store) MarkJoined(ctx context.Context, accountID int64, room string) error {
+func (s *Store) MarkJoined(ctx context.Context, accountID ID, room string) error {
 	return s.exec(ctx, `UPDATE visits SET joined_at = now() WHERE account_id = $1 AND room = $2`, accountID, room)
 }
 
 // MarkGreeted tells whether it was about time, which it only is once.
-func (s *Store) MarkGreeted(ctx context.Context, accountID int64, room string) (bool, error) {
+func (s *Store) MarkGreeted(ctx context.Context, accountID ID, room string) (bool, error) {
 	err := s.exec(ctx, `UPDATE visits SET greeted = true WHERE account_id = $1 AND room = $2 AND joined_at IS NOT NULL AND NOT greeted`, accountID, room)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
@@ -388,7 +383,7 @@ func (s *Store) MarkGreeted(ctx context.Context, accountID int64, room string) (
 	return err == nil, err
 }
 
-func (s *Store) DeleteVisit(ctx context.Context, accountID int64, room string) error {
+func (s *Store) DeleteVisit(ctx context.Context, accountID ID, room string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM visits WHERE account_id = $1 AND room = $2`, accountID, room)
 	return err
 }
@@ -396,7 +391,7 @@ func (s *Store) DeleteVisit(ctx context.Context, accountID int64, room string) e
 // --- messages ----------------------------------------------------------------
 
 // MessageID is empty for a key that isn't known to have been sent.
-func (s *Store) MessageID(ctx context.Context, channelID int64, key string) (string, error) {
+func (s *Store) MessageID(ctx context.Context, channelID ID, key string) (string, error) {
 	var id sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT message_id FROM messages WHERE channel_id = $1 AND key = $2`, channelID, key).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -405,21 +400,21 @@ func (s *Store) MessageID(ctx context.Context, channelID int64, key string) (str
 	return id.String, err
 }
 
-func (s *Store) Sending(ctx context.Context, channelID int64, key string) error {
+func (s *Store) Sending(ctx context.Context, channelID ID, key string) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO messages (channel_id, key) VALUES ($1, $2) ON CONFLICT DO NOTHING`, channelID, key)
 	return err
 }
 
-func (s *Store) Sent(ctx context.Context, channelID int64, key, messageID string) error {
+func (s *Store) Sent(ctx context.Context, channelID ID, key, messageID string) error {
 	return s.exec(ctx, `UPDATE messages SET message_id = $3 WHERE channel_id = $1 AND key = $2`, channelID, key, messageID)
 }
 
-func (s *Store) NotSent(ctx context.Context, channelID int64, key string) error {
+func (s *Store) NotSent(ctx context.Context, channelID ID, key string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM messages WHERE channel_id = $1 AND key = $2 AND message_id IS NULL`, channelID, key)
 	return err
 }
 
-func (s *Store) Removed(ctx context.Context, channelID int64, messageID string) error {
+func (s *Store) Removed(ctx context.Context, channelID ID, messageID string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM messages WHERE channel_id = $1 AND message_id = $2`, channelID, messageID)
 	return err
 }
@@ -427,7 +422,7 @@ func (s *Store) Removed(ctx context.Context, channelID int64, messageID string) 
 // ChannelsOf finds whose message something in a room refers to. A channel that is
 // just sending one counts as well: people can be faster than the answer that
 // tells us the message's id. Rails ignores what isn't on one of its cards.
-func (s *Store) ChannelsOf(ctx context.Context, accountID int64, room, messageID string) ([]int64, error) {
+func (s *Store) ChannelsOf(ctx context.Context, accountID ID, room, messageID string) ([]ID, error) {
 	return list(ctx, s, scanID, `SELECT id FROM channels WHERE account_id = $1 AND room = $2
 		AND EXISTS (SELECT 1 FROM messages WHERE channel_id = channels.id AND (message_id = $3 OR message_id IS NULL))`, accountID, room, messageID)
 }
@@ -444,13 +439,13 @@ type Event struct {
 	Text   string `json:"text"`
 }
 
-// Record keeps an event for a channel, or for the account with channelID 0.
+// Record keeps an event for a channel, or for the account with a zero channelID.
 // One that is there already is not kept twice.
-func (s *Store) Record(ctx context.Context, accountID, channelID int64, event service.Event) error {
+func (s *Store) Record(ctx context.Context, accountID, channelID ID, event service.Event) error {
 	s.numbering.Lock()
 	defer s.numbering.Unlock()
 	_, err := s.db.ExecContext(ctx, `INSERT INTO events (account_id, channel_id, room, event_id, sender, kind, target, text)
-		VALUES ($1, nullif($2::bigint, 0), $3, $4, $5, $6, nullif($7, ''), $8) ON CONFLICT DO NOTHING`,
+		VALUES ($1, $2::uuid, $3, $4, $5, $6, nullif($7, ''), $8) ON CONFLICT DO NOTHING`,
 		accountID, channelID, event.Room, event.ID, event.Sender, event.Kind, event.Target, event.Text)
 	return err
 }
@@ -467,8 +462,8 @@ const maxEvents = 100
 
 // Events after a number, and the number to go on from. What comes up to `after`
 // has been dealt with, and is deleted. A negative one means from now on.
-func (s *Store) Events(ctx context.Context, accountID, channelID, after int64) ([]Event, int64, error) {
-	const mine = ` account_id = $1 AND channel_id IS NOT DISTINCT FROM nullif($2::bigint, 0)`
+func (s *Store) Events(ctx context.Context, accountID, channelID ID, after int64) ([]Event, int64, error) {
+	const mine = ` account_id = $1 AND channel_id IS NOT DISTINCT FROM $2::uuid`
 	if after < 0 {
 		// Not the sequence's value: that is only the latest number of all.
 		var last int64
@@ -498,7 +493,7 @@ func (s *Store) ForgetOldEvents(ctx context.Context) error {
 // what it knows of rooms and other people's devices between all accounts in a
 // database. But it has that from the account's homeserver, which one instance's
 // owner picked, and which must have no say in who another's bot encrypts for.
-func (s *Store) Database(ctx context.Context, accountID int64) (*dbutil.Database, error) {
+func (s *Store) Database(ctx context.Context, accountID ID) (*dbutil.Database, error) {
 	name := schemaName(accountID)
 	// The version tables are ours to create: the library looks for them in all
 	// schemas, and finds those of other accounts.
@@ -520,12 +515,12 @@ func (s *Store) Database(ctx context.Context, accountID int64) (*dbutil.Database
 	return dbutil.NewWithDB(db, "postgres")
 }
 
-func (s *Store) DropDatabase(ctx context.Context, accountID int64) error {
+func (s *Store) DropDatabase(ctx context.Context, accountID ID) error {
 	_, err := s.db.ExecContext(ctx, `DROP SCHEMA IF EXISTS `+schemaName(accountID)+` CASCADE`)
 	return err
 }
 
-func schemaName(accountID int64) string { return fmt.Sprintf("account_%d", accountID) }
+func schemaName(accountID ID) string { return "account_" + accountID.plain() }
 
 // --- helpers -----------------------------------------------------------------
 
@@ -548,8 +543,8 @@ func notFound(err error) error {
 	return err
 }
 
-func scanID(row scanner) (int64, error) {
-	var id int64
+func scanID(row scanner) (ID, error) {
+	var id ID
 	err := row.Scan(&id)
 	return id, err
 }

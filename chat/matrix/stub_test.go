@@ -242,7 +242,7 @@ func saying(next string, limited bool, events ...any) map[string]any {
 // vault keeps an account in a real database.
 type vault struct {
 	store *storetest.Store
-	id    int64
+	id    store.ID
 	mu    sync.Mutex
 	saved []string
 }
@@ -347,7 +347,7 @@ func (f *fixture) open() *Session {
 	if err != nil {
 		f.Fatal(err)
 	}
-	session, err := f.provider.Open(service.Account{ID: account.ID, Name: account.Name, Server: account.Server, Secret: account.Secret}, f.vault, f.heard)
+	session, err := f.provider.Open(service.Account{Name: account.Name, Server: account.Server, Secret: account.Secret}, f.vault, f.heard)
 	if err != nil {
 		f.Fatal(err)
 	}

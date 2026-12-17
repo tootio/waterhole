@@ -67,8 +67,8 @@ type request struct {
 	err error
 }
 
-func (r *request) id() int64 {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+func (r *request) id() store.ID {
+	id, err := store.ParseID(r.PathValue("id"))
 	if err != nil {
 		r.err = errBadRequest
 	}
@@ -150,7 +150,7 @@ func (a *api) health(r *request) (any, error) { return nil, a.hub.Ping(r.Context
 func (a *api) beginLogin(r *request) (any, error) {
 	var in struct {
 		Provider    string
-		Account     int64
+		Account     store.ID
 		Server      string
 		RedirectURI string `json:"redirect_uri"`
 	}
@@ -201,7 +201,7 @@ func (a *api) codes(r *request) (any, error) { return events(r, a.hub.Codes) }
 
 func (a *api) events(r *request) (any, error) { return events(r, a.hub.Events) }
 
-func events(r *request, read func(ctx context.Context, id, after int64) ([]store.Event, int64, error)) (any, error) {
+func events(r *request, read func(ctx context.Context, id store.ID, after int64) ([]store.Event, int64, error)) (any, error) {
 	id, after := r.id(), r.after()
 	if r.err != nil {
 		return nil, nil
@@ -279,7 +279,7 @@ func (a *api) remove(r *request) (any, error) {
 }
 
 func (a *api) inventory(r *request) (any, error) {
-	var in struct{ Accounts, Channels *[]int64 }
+	var in struct{ Accounts, Channels *[]store.ID }
 	if !r.read(&in) {
 		return nil, nil
 	} else if in.Accounts == nil || in.Channels == nil {

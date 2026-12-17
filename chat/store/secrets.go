@@ -35,7 +35,7 @@ func (k Keys) derive(purpose string) []byte {
 func (k Keys) News() string { return hex.EncodeToString(k.derive("news")) }
 
 // Account is for what a chat library encrypts itself.
-func (k Keys) Account(id int64) []byte { return k.derive(fmt.Sprintf("account %d", id)) }
+func (k Keys) Account(id ID) []byte { return k.derive("account " + id.String()) }
 
 // seal encrypts for one place: a value moved to another row can't be opened.
 func (k Keys) seal(place string, plain []byte) []byte {

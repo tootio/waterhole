@@ -32,8 +32,8 @@ const removeWithin = 10 * time.Minute
 
 // News tells Rails where to look. Nothing more: it asks for the rest.
 type News struct {
-	Account int64 `json:"account,omitempty"`
-	Channel int64 `json:"channel,omitempty"`
+	Account store.ID `json:"account,omitzero"`
+	Channel store.ID `json:"channel,omitzero"`
 	// The account is not in the channel's room any more.
 	Lost bool `json:"lost,omitempty"`
 }
@@ -50,7 +50,7 @@ type Hub struct {
 	work sync.WaitGroup
 
 	mu      sync.Mutex
-	running map[int64]*runner
+	running map[store.ID]*runner
 	locks   locks
 }
 
@@ -62,9 +62,9 @@ type runner struct {
 	done    chan struct{}
 }
 
-func New(store *store.Store, providers map[string]service.Provider, news func(News), log *slog.Logger) *Hub {
+func New(s *store.Store, providers map[string]service.Provider, news func(News), log *slog.Logger) *Hub {
 	ctx, stop := context.WithCancel(context.Background())
-	return &Hub{store: store, providers: providers, news: news, log: log, ctx: ctx, stop: stop, running: map[int64]*runner{}}
+	return &Hub{store: s, providers: providers, news: news, log: log, ctx: ctx, stop: stop, running: map[store.ID]*runner{}}
 }
 
 // Start brings back all accounts. It doesn't wait for them to connect.
@@ -109,12 +109,12 @@ type Login struct {
 }
 
 // BeginLogin starts a sign-in. With accountID, it is to sign that one in again.
-func (h *Hub) BeginLogin(ctx context.Context, provider string, accountID int64, req service.LoginRequest) (Login, error) {
+func (h *Hub) BeginLogin(ctx context.Context, provider string, accountID store.ID, req service.LoginRequest) (Login, error) {
 	p, ok := h.providers[provider]
 	if !ok {
 		return Login{}, service.NewError(service.NotFound, "This chat service is not supported.")
 	}
-	if accountID != 0 {
+	if !accountID.IsZero() {
 		account, err := h.store.Account(ctx, accountID)
 		if err != nil {
 			return Login{}, gone(err, "This account")
@@ -166,7 +166,7 @@ func (h *Hub) FinishLogin(ctx context.Context, id string, answer service.Answer)
 }
 
 func (h *Hub) acceptable(ctx context.Context, login store.Login, name string) error {
-	if login.AccountID != 0 {
+	if !login.AccountID.IsZero() {
 		account, err := h.store.Account(ctx, login.AccountID)
 		if err != nil {
 			return gone(err, "This account")
@@ -189,10 +189,10 @@ func (h *Hub) acceptable(ctx context.Context, login store.Login, name string) er
 }
 
 type AccountInfo struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Server    string `json:"server"`
-	SignedOut bool   `json:"signed_out"`
+	ID        store.ID `json:"id"`
+	Name      string   `json:"name"`
+	Server    string   `json:"server"`
+	SignedOut bool     `json:"signed_out"`
 }
 
 func info(a store.Account) AccountInfo {
@@ -212,7 +212,7 @@ func (h *Hub) ConfirmLogin(ctx context.Context, id string) (AccountInfo, error) 
 	signedIn := service.SignedIn{Name: login.Name, Server: login.Server, Secret: login.Secret}
 
 	var account store.Account
-	if login.AccountID != 0 {
+	if !login.AccountID.IsZero() {
 		account, err = h.renew(ctx, login, signedIn)
 	} else {
 		account, err = h.create(ctx, login, signedIn)
@@ -227,7 +227,7 @@ func (h *Hub) ConfirmLogin(ctx context.Context, id string) (AccountInfo, error) 
 	if err := h.prepare(ctx, account); err != nil {
 		// Nobody knows the new account yet. The old one has its channels, and can be
 		// signed in once more.
-		if login.AccountID == 0 {
+		if login.AccountID.IsZero() {
 			h.remove(h.ctx, account, true)
 		} else if service.Is(err, service.SignedOut, service.Refused) {
 			h.signedOut(account.ID)
@@ -297,13 +297,13 @@ func (h *Hub) signOut(provider string, secret []byte) error {
 
 // --- accounts ----------------------------------------------------------------
 
-func (h *Hub) Account(ctx context.Context, id int64) (AccountInfo, error) {
+func (h *Hub) Account(ctx context.Context, id store.ID) (AccountInfo, error) {
 	account, err := h.store.Account(ctx, id)
 	return info(account), gone(err, "This account")
 }
 
 // RemoveAccount at once, for the operator.
-func (h *Hub) RemoveAccount(ctx context.Context, id int64) error {
+func (h *Hub) RemoveAccount(ctx context.Context, id store.ID) error {
 	account, err := h.store.Account(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
@@ -346,12 +346,12 @@ func (h *Hub) remove(ctx context.Context, account store.Account, anyway bool) er
 
 // Inventory is what Rails still has. The rest goes: channels at once, accounts
 // after a while (housekeeping).
-func (h *Hub) Inventory(ctx context.Context, accounts, channels []int64) error {
+func (h *Hub) Inventory(ctx context.Context, accounts, channels []store.ID) error {
 	return h.store.Inventory(ctx, accounts, channels)
 }
 
 // session of an account at work.
-func (h *Hub) session(ctx context.Context, accountID int64) (*runner, error) {
+func (h *Hub) session(ctx context.Context, accountID store.ID) (*runner, error) {
 	if r := h.runner(accountID); r != nil {
 		return r, nil
 	}
@@ -364,7 +364,7 @@ func (h *Hub) session(ctx context.Context, accountID int64) (*runner, error) {
 	return nil, service.NewError(service.Unavailable, "The bot is starting.")
 }
 
-func (h *Hub) runner(accountID int64) *runner {
+func (h *Hub) runner(accountID store.ID) *runner {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.running[accountID]
@@ -372,7 +372,7 @@ func (h *Hub) runner(accountID int64) *runner {
 
 func (h *Hub) open(account store.Account) (service.Session, error) {
 	return h.providers[account.Provider].Open(
-		service.Account{ID: account.ID, Name: account.Name, Server: account.Server, Secret: account.Secret},
+		service.Account{Name: account.Name, Server: account.Server, Secret: account.Secret},
 		vault{h.store, account}, listener{h, account.ID})
 }
 
@@ -398,7 +398,7 @@ func (h *Hub) run(account store.Account) error {
 	return nil
 }
 
-func (h *Hub) supervise(id int64, session service.Session) {
+func (h *Hub) supervise(id store.ID, session service.Session) {
 	ctx, cancel := context.WithCancel(h.ctx)
 	r := &runner{session: session, turns: newTurns(), cancel: cancel, done: make(chan struct{})}
 	h.mu.Lock()
@@ -435,7 +435,7 @@ func (h *Hub) supervise(id int64, session service.Session) {
 }
 
 // signedOut lets Rails know now rather than when it has something to post.
-func (h *Hub) signedOut(id int64) {
+func (h *Hub) signedOut(id store.ID) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(h.ctx), 10*time.Second)
 	defer cancel()
 	if err := h.store.MarkSignedOut(ctx, id); err != nil {
@@ -444,7 +444,7 @@ func (h *Hub) signedOut(id int64) {
 	h.news(News{Account: id})
 }
 
-func (h *Hub) halt(id int64) {
+func (h *Hub) halt(id store.ID) {
 	if r := h.runner(id); r != nil {
 		r.cancel()
 		<-r.done
@@ -452,7 +452,7 @@ func (h *Hub) halt(id int64) {
 	}
 }
 
-func (h *Hub) forget(id int64, r *runner) {
+func (h *Hub) forget(id store.ID, r *runner) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.running[id] == r {

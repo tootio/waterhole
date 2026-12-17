@@ -73,7 +73,7 @@ func (w *world) told(n hub.News) bool {
 	return false
 }
 
-func (w *world) login(accountID int64, name string) (string, error) {
+func (w *world) login(accountID store.ID, name string) (string, error) {
 	w.Helper()
 	login, err := w.hub.BeginLogin(w.Context(), "fake", accountID, service.LoginRequest{Server: "example.org"})
 	w.ok(err)
@@ -83,14 +83,14 @@ func (w *world) login(accountID int64, name string) (string, error) {
 
 func (w *world) account(name string) (hub.AccountInfo, *fake.Session) {
 	w.Helper()
-	id, err := w.login(0, name)
+	id, err := w.login(store.ID{}, name)
 	w.ok(err)
 	account, err := w.hub.ConfirmLogin(w.Context(), id)
 	w.ok(err)
 	return account, w.service.Session(name)
 }
 
-func (w *world) connect(account int64, room string) int64 {
+func (w *world) connect(account store.ID, room string) store.ID {
 	w.Helper()
 	channel, err := w.hub.Connect(w.Context(), account, room)
 	w.ok(err)
@@ -111,7 +111,7 @@ func (w *world) texts(list []store.Event, _ int64, err error) string {
 
 func TestSigningIn(t *testing.T) {
 	w := setUp(t)
-	login, err := w.hub.BeginLogin(t.Context(), "fake", 0, service.LoginRequest{Server: "example.org"})
+	login, err := w.hub.BeginLogin(t.Context(), "fake", store.ID{}, service.LoginRequest{Server: "example.org"})
 	w.ok(err)
 	if _, err := w.hub.FinishLogin(t.Context(), login.ID, service.Answer{}); err != service.ErrWaiting {
 		t.Fatal(err)
@@ -132,7 +132,7 @@ func TestSigningIn(t *testing.T) {
 		t.Error("should still be signed in")
 	}
 
-	_, err = w.login(0, "bot")
+	_, err = w.login(store.ID{}, "bot")
 	w.kind(err, service.Refused)
 	if !w.service.HasSignedOut("secret of bot") {
 		t.Error("the second sign-in should be signed out")
@@ -141,14 +141,14 @@ func TestSigningIn(t *testing.T) {
 
 func TestASignInNobodyConfirms(t *testing.T) {
 	w := setUp(t)
-	id, err := w.login(0, "cancelled")
+	id, err := w.login(store.ID{}, "cancelled")
 	w.ok(err)
 	w.ok(w.hub.CancelLogin(t.Context(), id))
 	if !w.service.HasSignedOut("secret of cancelled") {
 		t.Error("should be signed out")
 	}
 
-	id, err = w.login(0, "forgotten")
+	id, err = w.login(store.ID{}, "forgotten")
 	w.ok(err)
 	w.store.Age(t)
 	_, err = w.hub.ConfirmLogin(t.Context(), id)
@@ -161,7 +161,7 @@ func TestASignInNobodyConfirms(t *testing.T) {
 
 func TestAnAccountThatCannotBeUsed(t *testing.T) {
 	w := setUp(t)
-	id, err := w.login(0, "bot")
+	id, err := w.login(store.ID{}, "bot")
 	w.ok(err)
 	w.service.PrepareError = service.NewError(service.Refused, "no")
 	_, err = w.hub.ConfirmLogin(t.Context(), id)
@@ -192,7 +192,7 @@ func TestSigningInAgain(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "The bot is bot, so sign in as that.") {
 		t.Error(err)
 	}
-	_, err = w.login(0, "person")
+	_, err = w.login(store.ID{}, "person")
 	if err == nil || !strings.Contains(err.Error(), "in an app") {
 		t.Error(err)
 	}
@@ -272,7 +272,7 @@ func TestWhatRailsNoLongerHasGoesAway(t *testing.T) {
 	w.connect(account.ID, "!left")
 	w.store.Age(t)
 
-	w.ok(w.hub.Inventory(t.Context(), []int64{account.ID}, []int64{shared}))
+	w.ok(w.hub.Inventory(t.Context(), []store.ID{account.ID}, []store.ID{shared}))
 	w.hub.CleanUp(t.Context())
 	if !session.Has("leave !left") || session.Has("leave !shared") {
 		t.Errorf("should leave the unused room only: %v", session.Log)

@@ -24,7 +24,7 @@ const greeting = "Hello! To connect this room to Waterhole, post the code from t
 
 // Expect says that someone is connecting a room, so invitations are welcome
 // until then, as are those that came before.
-func (h *Hub) Expect(ctx context.Context, accountID int64, until time.Time) error {
+func (h *Hub) Expect(ctx context.Context, accountID store.ID, until time.Time) error {
 	r, err := h.session(ctx, accountID)
 	if err != nil {
 		return err
@@ -54,7 +54,7 @@ func (h *Hub) Expect(ctx context.Context, accountID int64, until time.Time) erro
 	return nil
 }
 
-func (h *Hub) visit(ctx context.Context, r *runner, accountID int64, room string) error {
+func (h *Hub) visit(ctx context.Context, r *runner, accountID store.ID, room string) error {
 	visits, err := h.store.Visits(ctx, accountID)
 	if err != nil {
 		return err
@@ -76,14 +76,14 @@ func (h *Hub) visit(ctx context.Context, r *runner, accountID int64, room string
 	return h.store.MarkJoined(ctx, accountID, room)
 }
 
-func (h *Hub) leave(ctx context.Context, r *runner, accountID int64, room string) error {
+func (h *Hub) leave(ctx context.Context, r *runner, accountID store.ID, room string) error {
 	if err := r.session.Leave(ctx, room); err != nil && !service.Is(err, service.Refused, service.NotFound) {
 		return err
 	}
 	return h.store.DeleteVisit(ctx, accountID, room)
 }
 
-func (h *Hub) leaveUnused(ctx context.Context, r *runner, accountID int64) error {
+func (h *Hub) leaveUnused(ctx context.Context, r *runner, accountID store.ID) error {
 	visits, err := h.store.Visits(ctx, accountID)
 	for _, visit := range visits {
 		if time.Since(visit.JoinedAt) < maxVisit {
@@ -101,13 +101,13 @@ func (h *Hub) leaveUnused(ctx context.Context, r *runner, accountID int64) error
 }
 
 type ChannelInfo struct {
-	ID   int64  `json:"id"`
-	Room string `json:"room"`
-	Name string `json:"name"`
+	ID   store.ID `json:"id"`
+	Room string   `json:"room"`
+	Name string   `json:"name"`
 }
 
 // Connect starts using a room someone posted a valid code in.
-func (h *Hub) Connect(ctx context.Context, accountID int64, room string) (ChannelInfo, error) {
+func (h *Hub) Connect(ctx context.Context, accountID store.ID, room string) (ChannelInfo, error) {
 	r, err := h.session(ctx, accountID)
 	if err != nil {
 		return ChannelInfo{}, err
@@ -121,7 +121,7 @@ func (h *Hub) Connect(ctx context.Context, accountID int64, room string) (Channe
 }
 
 // Recheck tells whether a channel's room is still one to post in.
-func (h *Hub) Recheck(ctx context.Context, channelID int64) (ChannelInfo, error) {
+func (h *Hub) Recheck(ctx context.Context, channelID store.ID) (ChannelInfo, error) {
 	channel, r, err := h.channel(ctx, channelID)
 	if err != nil {
 		return ChannelInfo{}, err
@@ -130,7 +130,7 @@ func (h *Hub) Recheck(ctx context.Context, channelID int64) (ChannelInfo, error)
 	return ChannelInfo{channel.ID, channel.Room, found.Name}, err
 }
 
-func (h *Hub) channel(ctx context.Context, id int64) (store.Channel, *runner, error) {
+func (h *Hub) channel(ctx context.Context, id store.ID) (store.Channel, *runner, error) {
 	channel, err := h.store.Channel(ctx, id)
 	if err != nil {
 		return channel, nil, gone(err, "The connection to this room")
@@ -141,7 +141,7 @@ func (h *Hub) channel(ctx context.Context, id int64) (store.Channel, *runner, er
 
 // --- messages ----------------------------------------------------------------
 
-func (h *Hub) Send(ctx context.Context, channelID int64, key string, message service.Message) (string, error) {
+func (h *Hub) Send(ctx context.Context, channelID store.ID, key string, message service.Message) (string, error) {
 	channel, r, err := h.channel(ctx, channelID)
 	if err != nil {
 		return "", err
@@ -149,7 +149,7 @@ func (h *Hub) Send(ctx context.Context, channelID int64, key string, message ser
 	return h.once(ctx, r, channel, key, func() (string, error) { return r.session.Send(ctx, channel.Room, key, message) })
 }
 
-func (h *Hub) Edit(ctx context.Context, channelID int64, key, messageID, text string) (string, error) {
+func (h *Hub) Edit(ctx context.Context, channelID store.ID, key, messageID, text string) (string, error) {
 	channel, r, err := h.channel(ctx, channelID)
 	if err != nil {
 		return "", err
@@ -184,7 +184,7 @@ func (h *Hub) once(ctx context.Context, r *runner, channel store.Channel, key st
 }
 
 // Remove deletes a message. One that is gone already is fine.
-func (h *Hub) Remove(ctx context.Context, channelID int64, key, messageID string) error {
+func (h *Hub) Remove(ctx context.Context, channelID store.ID, key, messageID string) error {
 	channel, r, err := h.channel(ctx, channelID)
 	if err != nil {
 		return err
@@ -201,12 +201,12 @@ func (h *Hub) Remove(ctx context.Context, channelID int64, key, messageID string
 }
 
 // Answer talks to whoever posted a code in a room that isn't connected.
-func (h *Hub) Answer(ctx context.Context, accountID int64, key, room string, to service.ReplyTo, text string) error {
+func (h *Hub) Answer(ctx context.Context, accountID store.ID, key, room string, to service.ReplyTo, text string) error {
 	r, err := h.session(ctx, accountID)
 	if err != nil {
 		return err
 	}
-	const noChannel = 0
+	var noChannel store.ID
 	if err := r.turns.take(noChannel); err != nil {
 		return err
 	}
@@ -218,15 +218,15 @@ func (h *Hub) Answer(ctx context.Context, accountID int64, key, room string, to 
 // --- events ------------------------------------------------------------------
 
 // Codes posted for an account. See store.Events for `after`.
-func (h *Hub) Codes(ctx context.Context, accountID, after int64) ([]store.Event, int64, error) {
+func (h *Hub) Codes(ctx context.Context, accountID store.ID, after int64) ([]store.Event, int64, error) {
 	// Says so when the account was signed out.
 	if _, err := h.session(ctx, accountID); err != nil {
 		return nil, 0, err
 	}
-	return h.store.Events(ctx, accountID, 0, after)
+	return h.store.Events(ctx, accountID, store.ID{}, after)
 }
 
-func (h *Hub) Events(ctx context.Context, channelID, after int64) ([]store.Event, int64, error) {
+func (h *Hub) Events(ctx context.Context, channelID store.ID, after int64) ([]store.Event, int64, error) {
 	channel, _, err := h.channel(ctx, channelID)
 	if err != nil {
 		return nil, 0, err
@@ -238,7 +238,7 @@ func (h *Hub) Events(ctx context.Context, channelID, after int64) ([]store.Event
 // whatever asks the service something is done on the side.
 type listener struct {
 	hub     *Hub
-	account int64
+	account store.ID
 }
 
 func (l listener) Invited(ctx context.Context, room string) {
@@ -246,7 +246,7 @@ func (l listener) Invited(ctx context.Context, room string) {
 	h.work.Go(func() { l.report("accept an invitation", h.invited(h.ctx, l.account, room)) })
 }
 
-func (h *Hub) invited(ctx context.Context, accountID int64, room string) error {
+func (h *Hub) invited(ctx context.Context, accountID store.ID, room string) error {
 	r, err := h.session(ctx, accountID)
 	if err != nil {
 		return err
@@ -273,7 +273,7 @@ func (l listener) Joined(ctx context.Context, room string) {
 	h.work.Go(func() { l.report("greet a room", h.greet(h.ctx, l.account, room)) })
 }
 
-func (h *Hub) greet(ctx context.Context, accountID int64, room string) error {
+func (h *Hub) greet(ctx context.Context, accountID store.ID, room string) error {
 	r, err := h.session(ctx, accountID)
 	if err != nil {
 		return err
@@ -317,7 +317,7 @@ func (l listener) Happened(ctx context.Context, event service.Event) {
 	var err error
 	switch parse(&event) {
 	case connects:
-		if err = h.store.Record(ctx, l.account, 0, event); err == nil {
+		if err = h.store.Record(ctx, l.account, store.ID{}, event); err == nil {
 			h.news(News{Account: l.account})
 		}
 	case links:
@@ -330,7 +330,7 @@ func (l listener) Happened(ctx context.Context, event service.Event) {
 	l.report("keep an event", err)
 }
 
-func (h *Hub) record(ctx context.Context, accountID int64, channels []int64, event service.Event) error {
+func (h *Hub) record(ctx context.Context, accountID store.ID, channels []store.ID, event service.Event) error {
 	var err error
 	for _, channel := range channels {
 		if e := h.store.Record(ctx, accountID, channel, event); e != nil {

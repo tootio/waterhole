@@ -70,7 +70,6 @@ type SignedIn struct {
 type IdentityFunc func(ctx context.Context, name string) ([]byte, error)
 
 type Account struct {
-	ID     int64
 	Name   string
 	Server string
 	Secret []byte

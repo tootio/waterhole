@@ -61,7 +61,7 @@ func TestAShortKeyIsRefused(t *testing.T) {
 	if _, err := store.NewKeys("short"); err == nil {
 		t.Error("expected an error")
 	}
-	if bytes.Equal(storetest.Keys.Account(1), storetest.Keys.Account(2)) {
+	if bytes.Equal(storetest.Keys.Account(store.NewID()), storetest.Keys.Account(store.NewID())) {
 		t.Error("accounts should have different keys")
 	}
 }
@@ -96,13 +96,13 @@ func TestEvents(t *testing.T) {
 	a := must[store.Account](t)(s.CreateAccount(ctx, "matrix", service.SignedIn{Name: "@bot:a"}))
 	one := must[store.Channel](t)(s.CreateChannel(ctx, a.ID, "!room"))
 	two := must[store.Channel](t)(s.CreateChannel(ctx, a.ID, "!room"))
-	record := func(channel int64, id string) {
+	record := func(channel store.ID, id string) {
 		t.Helper()
 		if err := s.Record(ctx, a.ID, channel, service.Event{ID: id, Room: "!room", Sender: "@me:a", Kind: service.Text, Text: id}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	read := func(channel, after int64, want ...string) int64 {
+	read := func(channel store.ID, after int64, want ...string) int64 {
 		t.Helper()
 		events, last, err := s.Events(ctx, a.ID, channel, after)
 		if err != nil {
@@ -129,7 +129,7 @@ func TestEvents(t *testing.T) {
 	record(one.ID, "a") // told twice
 	record(one.ID, "b")
 	record(two.ID, "c")
-	record(0, "code")
+	record(store.ID{}, "code")
 
 	last := read(one.ID, start, "a", "b")
 	read(one.ID, start, "a", "b") // the answer got lost
@@ -138,7 +138,7 @@ func TestEvents(t *testing.T) {
 	}
 	read(one.ID, 0) // deleted once dealt with
 	read(two.ID, 0, "c")
-	read(0, 0, "code")
+	read(store.ID{}, 0, "code")
 }
 
 func TestInventory(t *testing.T) {
@@ -147,13 +147,13 @@ func TestInventory(t *testing.T) {
 	gone := must[store.Account](t)(s.CreateAccount(ctx, "matrix", service.SignedIn{Name: "@gone:a"}))
 	first := must[store.Channel](t)(s.CreateChannel(ctx, kept.ID, "!a"))
 	second := must[store.Channel](t)(s.CreateChannel(ctx, kept.ID, "!b"))
-	inventory := func(accounts, channels []int64) {
+	inventory := func(accounts, channels []store.ID) {
 		t.Helper()
 		if err := s.Inventory(ctx, accounts, channels); err != nil {
 			t.Fatal(err)
 		}
 	}
-	missing := func(id int64) bool {
+	missing := func(id store.ID) bool {
 		t.Helper()
 		return !must[store.Account](t)(s.Account(ctx, id)).MissingSince.IsZero()
 	}
@@ -168,7 +168,7 @@ func TestInventory(t *testing.T) {
 	}
 
 	s.Age(t)
-	inventory([]int64{kept.ID}, []int64{first.ID})
+	inventory([]store.ID{kept.ID}, []store.ID{first.ID})
 	if missing(kept.ID) || !missing(gone.ID) {
 		t.Error("only the one Rails doesn't have should be missing")
 	}
@@ -178,7 +178,7 @@ func TestInventory(t *testing.T) {
 	if visits := must[[]store.Visit](t)(s.Visits(ctx, kept.ID)); len(visits) != 1 || visits[0].Room != "!b" || time.Since(visits[0].JoinedAt) < time.Hour {
 		t.Errorf("its room should be left next: %v", visits)
 	}
-	inventory([]int64{kept.ID, gone.ID}, []int64{first.ID})
+	inventory([]store.ID{kept.ID, gone.ID}, []store.ID{first.ID})
 	if missing(gone.ID) {
 		t.Error("it came back")
 	}
@@ -186,7 +186,8 @@ func TestInventory(t *testing.T) {
 
 func TestAccountsHaveDatabasesOfTheirOwn(t *testing.T) {
 	s, ctx := storetest.Open(t), t.Context()
-	for _, id := range []int64{1, 2} {
+	ids := []store.ID{store.NewID(), store.NewID()}
+	for _, id := range ids {
 		db, err := s.Database(ctx, id)
 		if err != nil {
 			t.Fatal(err)
@@ -196,10 +197,10 @@ func TestAccountsHaveDatabasesOfTheirOwn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.DropDatabase(ctx, 1); err != nil {
+	if err := s.DropDatabase(ctx, ids[0]); err != nil {
 		t.Fatal(err)
 	}
-	db, err := s.Database(ctx, 2)
+	db, err := s.Database(ctx, ids[1])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +213,7 @@ func TestAccountsHaveDatabasesOfTheirOwn(t *testing.T) {
 // An id that Rails remembers must never come to mean something else, not even
 // when this database was lost and begins anew.
 func TestIDsDontBeginAgain(t *testing.T) {
-	ids := map[int64]bool{}
+	ids := map[store.ID]bool{}
 	for range 2 {
 		s := storetest.Open(t)
 		account, err := s.CreateAccount(t.Context(), "matrix", service.SignedIn{Name: "@bot:example.org", Server: "x", Secret: []byte("x")})

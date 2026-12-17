@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/tootio/waterhole/chat/hub"
+	"github.com/tootio/waterhole/chat/store"
 )
 
 func env(values map[string]string) func(string) string {
@@ -80,16 +81,17 @@ func TestNewsCarriesTheSecretAndNoContent(t *testing.T) {
 	}))
 	defer server.Close()
 	n := newNews(server.URL, "secret", slog.New(slog.DiscardHandler))
-	if err := n.post(context.Background(), server.Client(), hub.News{Channel: 3}); err != nil {
+	channel := store.NewID()
+	if err := n.post(context.Background(), server.Client(), hub.News{Channel: channel}); err != nil {
 		t.Fatal(err)
 	}
-	if header.Get("Authorization") != "Bearer secret" || body != `{"channel":3}` {
+	if header.Get("Authorization") != "Bearer secret" || body != `{"channel":"`+channel.String()+`"}` {
 		t.Error(header, body)
 	}
 
 	// Nobody reads it: telling must not wait.
 	for range 1000 {
-		n.Tell(hub.News{Channel: 3})
+		n.Tell(hub.News{Channel: channel})
 	}
 }
 

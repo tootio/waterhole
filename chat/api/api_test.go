@@ -15,6 +15,7 @@ import (
 	"github.com/tootio/waterhole/chat/hub"
 	"github.com/tootio/waterhole/chat/service"
 	"github.com/tootio/waterhole/chat/service/fake"
+	"github.com/tootio/waterhole/chat/store"
 	"github.com/tootio/waterhole/chat/store/storetest"
 )
 
@@ -92,7 +93,7 @@ func TestTheWholeWay(t *testing.T) {
 	limited := ask(422, "POST", channel+"/messages", `{"key": "2", "text": "hi"}`)
 	is(limited["error"], "rate_limited")
 	is(limited["retry_after"], 2)
-	is(ask(422, "GET", "/v1/channels/999", "")["error"], "refused")
+	is(ask(422, "GET", "/v1/channels/"+store.NewID().String(), "")["error"], "refused")
 	for _, bad := range [][3]string{
 		{"GET", "/v1/channels/x", ""}, {"GET", channel + "/events?after=x", ""}, {"POST", channel + "/messages", "{"},
 		{"POST", channel + "/messages", `{"text": "no key"}`}, {"PUT", "/v1/inventory", `{"accounts": []}`},

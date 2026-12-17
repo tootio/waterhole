@@ -17,7 +17,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_100000) do
   create_table "chat_accounts", force: :cascade do |t|
     t.bigint "instance_id"
     t.string "provider", null: false
-    t.bigint "remote_id", null: false
+    t.uuid "remote_id", null: false
     t.string "name", null: false
     t.string "server", null: false
     t.datetime "signed_out_at"
@@ -34,7 +34,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_100000) do
     t.bigint "chat_account_id", null: false
     t.string "name", null: false
     t.boolean "enabled", default: true, null: false
-    t.bigint "channel_id"
+    t.uuid "channel_id"
     t.string "room"
     t.string "room_name"
     t.string "card_fields", default: [], null: false, array: true

@@ -2,12 +2,14 @@ require "test_helper"
 require "rake"
 
 class ChatLoginTaskTest < ActiveSupport::TestCase
+  ACCOUNT = SecureRandom.uuid
+
   setup do
     Rails.application.load_tasks if Rake::Task.tasks.empty?
     @answers = {
       "post logins" => { "id" => "L1", "method" => "device", "url" => "https://x/link", "code" => "ABC123", "expires_at" => 15.minutes.from_now.iso8601 },
       "post logins/id/finish" => { "name" => "@shared:x" },
-      "post logins/id/confirm" => { "id" => 42, "name" => "@shared:x", "server" => "https://x" }
+      "post logins/id/confirm" => { "id" => ACCOUNT, "name" => "@shared:x", "server" => "https://x" }
     }
     @requests = stub_chat_process(@answers)
   end
@@ -31,7 +33,7 @@ class ChatLoginTaskTest < ActiveSupport::TestCase
     assert_match(%r{Open https://x/link}, output)
     assert_match(/ABC123/, output)
     account = ChatAccount.shared.sole
-    assert_equal [ 42, "@shared:x" ], [ account.remote_id, account.name ]
+    assert_equal [ ACCOUNT, "@shared:x" ], [ account.remote_id, account.name ]
     assert_nil @requests.first.last[:redirect_uri]
   end
 

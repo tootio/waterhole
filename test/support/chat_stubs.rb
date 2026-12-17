@@ -19,7 +19,7 @@ module ChatStubs
   ROOM = "!room:example.org"
 
   def create_chat_account(instance = instances(:alpha), name: "@bot:example.org", **attributes)
-    ChatAccount.create!(instance:, provider: "matrix", name:, server: "https://matrix.example.org", remote_id: rand(1..2**50), **attributes)
+    ChatAccount.create!(instance:, provider: "matrix", name:, server: "https://matrix.example.org", remote_id: SecureRandom.uuid, **attributes)
   end
 
   # Past the point where it would check its room first.
@@ -27,7 +27,7 @@ module ChatStubs
     instance.update!(owner_username: owner)
     instance.chat_bots.create!(name: "Mods", announce_from: 1.day.ago, checked_at: Time.current,
       chat_account: chat_account || instance.chat_accounts.first || create_chat_account(instance),
-      channel_id: (rand(1..2**50) if room), room:, room_name: ("Moderators" if room), **attributes)
+      channel_id: (SecureRandom.uuid if room), room:, room_name: ("Moderators" if room), **attributes)
   end
 
   def link_chat_account(bot, moderator, as: "@#{moderator.username}:example.org")
@@ -35,13 +35,13 @@ module ChatStubs
   end
 
   # The chat process, as far as its answers go: "post logins" => what it says, an
-  # error to raise, or a lambda that gets the request's body. Numbers in paths are
+  # error to raise, or a lambda that gets the request's body. Ids in paths are
   # left out. Returns the requests made, as [ "post logins", path, body ].
   def stub_chat_process(answers = {})
     requests = []
     ChatProcess.define_method(:exchange) do |verb, path, body|
       path = path.delete_prefix("/v1/")
-      name = "#{verb} #{path.sub(/\?.*/, "").gsub(%r{/\d+}, "").sub(%r{\Alogins/[^/]+}, "logins/id")}"
+      name = "#{verb} #{path.sub(/\?.*/, "").gsub(%r{/(\h{8}-\h{4}-\h{4}-\h{4}-\h{12}|\d+)(?=/|\z)}, "").sub(%r{\Alogins/[^/]+}, "logins/id")}"
       requests << [ name, path, body ]
       answer = answers.fetch(name) { {} }
       answer = answer.call(body) if answer.respond_to?(:call)

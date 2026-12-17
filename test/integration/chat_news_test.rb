@@ -32,7 +32,15 @@ class ChatNewsTest < ActionDispatch::IntegrationTest
   test "a bot that has been asked to wait does" do
     bot = create_chat_bot(next_run_at: 1.minute.from_now)
     assert_no_enqueued_jobs { tell({ channel: bot.channel_id }) }
-    assert_no_enqueued_jobs { tell({ channel: 1 }) }
+    assert_no_enqueued_jobs { tell({ channel: SecureRandom.uuid }) }
+    assert_response :no_content
+  end
+
+  test "what isn't an id finds nothing, not the bots without one" do
+    create_chat_bot(room: nil)
+    assert_no_enqueued_jobs do
+      [ 1, "", "x", nil ].each { tell({ channel: it }) && tell({ account: it }) }
+    end
     assert_response :no_content
   end
 

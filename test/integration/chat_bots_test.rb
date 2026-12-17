@@ -20,7 +20,7 @@ class ChatBotsTest < ActionDispatch::IntegrationTest
     account = create_chat_account
     sign_in_as moderators(:avery)
     get new_chat_bot_path(account: account.id)
-    post chat_bots_path, params: { account: account.id, chat_bot: FORM.merge(channel_id: 5) }
+    post chat_bots_path, params: { account: account.id, chat_bot: FORM.merge(channel_id: SecureRandom.uuid) }
 
     bot = instances(:alpha).chat_bots.sole
     assert_equal [ "Mods", %w[reason], nil ], [ bot.name, bot.card_fields, bot.channel_id ]
@@ -31,7 +31,7 @@ class ChatBotsTest < ActionDispatch::IntegrationTest
     code = css_select("code").last.text
     assert_match(/\Aconnect #{bot.id}-\w{8}\z/, code)
 
-    bot.connect!({ "id" => 7, "room" => ROOM, "name" => "Moderators" }, ChatIdentity.awaiting(bot, code.split("-").last), external_id: "@a:x")
+    bot.connect!({ "id" => SecureRandom.uuid, "room" => ROOM, "name" => "Moderators" }, ChatIdentity.awaiting(bot, code.split("-").last), external_id: "@a:x")
     get room_chat_bot_path(bot)
     assert_select "h1", "Connected"
     assert_select "strong", "Moderators"
@@ -225,7 +225,7 @@ class ChatBotsTest < ActionDispatch::IntegrationTest
 
   test "a connected bot stays in its room" do
     bot = create_chat_bot
-    refute bot.update(channel_id: 1)
+    refute bot.update(channel_id: SecureRandom.uuid)
     refute bot.reload.update(chat_account: create_chat_account(name: "@2:x"))
   end
 

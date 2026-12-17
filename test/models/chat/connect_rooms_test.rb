@@ -6,7 +6,7 @@ class Chat::ConnectRoomsTest < ActiveJob::TestCase
     @account = @bot.chat_account
     @identity = @bot.identities.create!(moderator: moderators(:avery))
     @code = @identity.issue_code!
-    @channel = { "id" => 77, "room" => ROOM, "name" => "Moderators" }
+    @channel = { "id" => SecureRandom.uuid, "room" => ROOM, "name" => "Moderators" }
   end
 
   teardown { restore_chat_process }
@@ -26,7 +26,7 @@ class Chat::ConnectRoomsTest < ActiveJob::TestCase
     connect(code_event("Connect #{@code.downcase}"))
 
     @bot.reload
-    assert_equal [ 77, ROOM, "Moderators" ], [ @bot.channel_id, @bot.room, @bot.room_name ]
+    assert_equal [ @channel["id"], ROOM, "Moderators" ], [ @bot.channel_id, @bot.room, @bot.room_name ]
     assert_equal "@a:x", @identity.reload.external_id
     assert_includes ChatBot.active, @bot
     # A code to link an account may already be waiting there.

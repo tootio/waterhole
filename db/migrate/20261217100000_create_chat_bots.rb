@@ -5,7 +5,7 @@ class CreateChatBots < ActiveRecord::Migration[8.1]
       t.references :instance, foreign_key: true
       t.string :provider, null: false
       # The chat process's id for it. Everything needed to use the account is there.
-      t.bigint :remote_id, null: false, index: { unique: true }
+      t.uuid :remote_id, null: false, index: { unique: true }
       t.string :name, null: false
       t.string :server, null: false
       t.datetime :signed_out_at
@@ -22,7 +22,7 @@ class CreateChatBots < ActiveRecord::Migration[8.1]
       t.boolean :enabled, null: false, default: true
       # Where it posts: the chat process's id for this account in this room. Null
       # until the owner has connected one, then fixed (see ChatBot).
-      t.bigint :channel_id, index: { unique: true }
+      t.uuid :channel_id, index: { unique: true }
       t.string :room
       t.string :room_name
       # What cards show beyond the minimum.

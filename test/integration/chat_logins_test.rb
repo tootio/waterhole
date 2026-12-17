@@ -1,6 +1,8 @@
 require "test_helper"
 
 class ChatLoginsTest < ActionDispatch::IntegrationTest
+  ACCOUNT = SecureRandom.uuid
+
   setup do
     ENV["WATERHOLE_CHAT_BOTS"] = "true"
     instances(:alpha).update!(owner_username: "Avery")
@@ -8,7 +10,7 @@ class ChatLoginsTest < ActionDispatch::IntegrationTest
     @answers = {
       "post logins" => { "id" => "L1", "method" => "browser", "url" => "https://login.example.org/authorize?x=1", "state" => "S1", "expires_at" => 15.minutes.from_now.iso8601 },
       "post logins/id/finish" => { "name" => "@bot:example.org" },
-      "post logins/id/confirm" => { "id" => 42, "name" => "@bot:example.org", "server" => "https://matrix.example.org" }
+      "post logins/id/confirm" => { "id" => ACCOUNT, "name" => "@bot:example.org", "server" => "https://matrix.example.org" }
     }
     @requests = stub_chat_process(@answers)
   end
@@ -38,7 +40,7 @@ class ChatLoginsTest < ActionDispatch::IntegrationTest
 
     patch chat_login_path
     account = instances(:alpha).chat_accounts.sole
-    assert_equal [ 42, "@bot:example.org" ], [ account.remote_id, account.name ]
+    assert_equal [ ACCOUNT, "@bot:example.org" ], [ account.remote_id, account.name ]
     assert_redirected_to new_chat_bot_path(account: account.id)
   end
 

@@ -30,6 +30,17 @@ ENV RAILS_ENV="production" \
     BUNDLE_WITHOUT="development:test:assets" \
     LD_PRELOAD="/usr/local/lib/libjemalloc.so"
 
+# The chat process. Go builds for other platforms by itself, so this always runs on
+# the build machine's own and needs no emulation. Keep the version the same as in
+# chat/go.mod and mise.toml.
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5-alpine AS chat
+WORKDIR /chat
+COPY chat/go.mod chat/go.sum ./
+RUN go mod download
+COPY chat/ ./
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /waterhole-chat .
+
 # Throw-away build stage to reduce size of final image
 FROM base AS build
 
@@ -61,7 +72,8 @@ RUN bundle exec bootsnap precompile -j 1 app/ lib/
 # ship unstyled, so fail the build. Then drop the assets gems from the image.
 RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile && \
     { ls public/assets/tailwind-*.css > /dev/null || { echo "Tailwind CSS was not built" >&2; exit 1; }; } && \
-    BUNDLE_WITHOUT="development:test:assets" bundle clean --force
+    BUNDLE_WITHOUT="development:test:assets" bundle clean --force && \
+    rm -rf chat
 
 
 
@@ -77,6 +89,11 @@ USER 1000:1000
 # Copy built artifacts: gems, application
 COPY --chown=rails:rails --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
 COPY --chown=rails:rails --from=build /rails /rails
+COPY --from=chat /waterhole-chat /rails/bin/waterhole-chat
+
+# Where the app and the chat process meet. It has to exist for a volume there to
+# belong to the app's user.
+RUN mkdir -p /rails/tmp/sockets
 
 # The release tag, set by the release workflow; error reports carry it as their
 # release. Empty for local builds.

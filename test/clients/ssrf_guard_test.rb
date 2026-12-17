@@ -43,11 +43,13 @@ class SsrfGuardTest < ActiveSupport::TestCase
     assert SsrfGuard.allowed?(IPAddr.new("64:ff9b::808:808"))   # embeds 8.8.8.8
   end
 
-  # see https://github.com/mastodon/mastodon/blob/main/spec/lib/private_address_check_spec.rb
-  test "refute the same addresses as Mastodon" do
-    %w[192.168.1.7 0.0.0.0 127.0.0.1 ::ffff:0.0.0.1 ::127.0.0.1 ::ffff:127.0.0.1 ::ffff:10.0.0.1 ::ffff:169.254.169.254 ::].each do |private_address|
-      refute SsrfGuard.allowed?(IPAddr.new(private_address))
-    end
+  # The chat process has a guard of its own, in Go (chat/netguard), and tests it with
+  # the same list. What is missing here may be missing there.
+  test "agrees with the chat process's guard on what to refuse" do
+    addresses = JSON.parse(file_fixture("addresses.json").read)
+
+    addresses["allowed"].each { assert SsrfGuard.allowed?(IPAddr.new(it)), "#{it} should be allowed" }
+    addresses["refused"].each { refute SsrfGuard.allowed?(IPAddr.new(it)), "#{it} should be refused" }
   end
 
   test "a literal IP address in the host position is checked directly, without a DNS lookup" do

@@ -5,10 +5,13 @@ CI.run do
 
   step "Style: Ruby", "bin/rubocop"
 
+  step "Style: Go", "sh", "-c", "cd chat && test -z \"$(gofmt -l . | tee /dev/stderr)\" && go vet ./..."
+
   step "Security: Gem audit", "bin/bundler-audit"
   step "Security: Importmap vulnerability audit", "bin/importmap audit"
   step "Security: Brakeman code analysis", "bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error"
   step "Tests: Rails", "bin/rails test"
+  step "Tests: Chat process", "go test -C chat ./..."
   step "Tests: Seeds", "env RAILS_ENV=test bin/rails db:seed:replant"
 
   # Optional: Run system tests

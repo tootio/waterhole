@@ -7,7 +7,7 @@
 #   mkdir legal && cp config/legal/*.md legal/   # then make them yours
 #   docker compose up -d
 #
-# Upgrading: docker compose pull && docker compose stop jobs web && docker compose up -d
+# Upgrading: docker compose pull && docker compose stop chat jobs web && docker compose up -d
 #
 # Waterhole speaks plain HTTP on 127.0.0.1:3000 (WATERHOLE_PORT=... in the shell
 # or in compose's own .env file to change it). Put a TLS-terminating reverse
@@ -26,6 +26,8 @@ x-waterhole: &waterhole
     # Your terms_of_service.md, privacy_policy.md and imprint.md, edited on the
     # host. Changing them changes the terms digest instances accept via DNS.
     - ./legal:/rails/storage/legal:ro
+    # How the web and jobs containers talk to the chat container.
+    - sockets:/rails/tmp/sockets
   networks:
     - external
     - internal
@@ -81,9 +83,25 @@ services:
       web:
         condition: service_healthy
 
+  # Chat bots (WATERHOLE_CHAT_BOTS). Without those, it has nothing to do and just
+  # sits there. Never run two of it: they would sign each other's bots out.
+  chat:
+    <<: *waterhole
+    command: ["./bin/waterhole-chat"]
+    healthcheck:
+      test: ["CMD", "./bin/waterhole-chat", "health"]
+      interval: 10s
+      start_period: 60s
+      retries: 6
+    # web creates its database.
+    depends_on:
+      web:
+        condition: service_healthy
+
 volumes:
   postgres:
   storage:
+  sockets:
 
 networks:
   external:

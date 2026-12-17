@@ -1,5 +1,7 @@
 [tools]
 ruby = "4.0.10"
+# For the chat process. The same version as in chat/go.mod and the Dockerfile.
+go = "1.27.5"
 
 [env]
 # Ports 3000-3001 are commonly taken by a local Mastodon, which is exactly what you'd

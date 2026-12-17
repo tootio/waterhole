@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/tootio/waterhole/chat/service"
@@ -26,9 +27,17 @@ func (p *Provider) Begin(_ context.Context, req service.LoginRequest) (service.C
 	return service.Challenge{Method: service.MethodBrowser, URL: "https://" + req.Server + "/login", State: "state", Pending: []byte(req.Server)}, nil
 }
 
-func (p *Provider) Finish(_ context.Context, pending []byte, answer service.Answer, _ service.IdentityFunc) (service.SignedIn, error) {
+// Finish signs in as whoever the code says. A "person" uses the account in an app.
+func (p *Provider) Finish(ctx context.Context, pending []byte, answer service.Answer, identity service.IdentityFunc) (service.SignedIn, error) {
 	if answer.Code == "" {
 		return service.SignedIn{}, service.ErrWaiting
+	}
+	if strings.HasPrefix(answer.Code, "person") {
+		if known, err := identity(ctx, answer.Code); err != nil {
+			return service.SignedIn{}, err
+		} else if known == nil {
+			return service.SignedIn{}, service.NewError(service.Refused, "Already used in an app.")
+		}
 	}
 	return service.SignedIn{Name: answer.Code, Server: string(pending), Secret: []byte("secret of " + answer.Code)}, nil
 }

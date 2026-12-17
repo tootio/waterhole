@@ -63,7 +63,7 @@ func TestSigningInWithTheBrowser(t *testing.T) {
 	page, err := url.Parse(challenge.URL)
 	f.ok(err)
 	q := page.Query()
-	if challenge.Method != service.MethodBrowser || q.Get("state") != challenge.State || challenge.State == "" ||
+	if challenge.Method != service.MethodBrowser || q.Get("state") != challenge.State || len(challenge.State) != 32 || strings.Contains(challenge.State, "_") ||
 		q.Get("redirect_uri") != "http://waterhole.example/back" || q.Get("code_challenge_method") != "S256" {
 		t.Errorf("%+v", challenge)
 	}

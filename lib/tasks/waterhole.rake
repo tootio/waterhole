@@ -38,7 +38,7 @@ namespace :waterhole do
       require "securerandom"
 
       puts <<~ENV
-        # Generated #{Time.now.utc.iso8601}. Keep it stable: without it, chat bots have to be signed in again.
+        # Generated #{Time.now.utc.iso8601}. Keep it stable: without it, chat bots have to be set up anew.
         WATERHOLE_CHAT_KEY=#{SecureRandom.hex(32)}
       ENV
     end

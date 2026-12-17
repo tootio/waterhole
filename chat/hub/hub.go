@@ -139,6 +139,11 @@ func (h *Hub) FinishLogin(ctx context.Context, id string, answer service.Answer)
 	}
 	provider := h.providers[login.Provider]
 	signedIn, err := provider.Finish(ctx, login.Secret, answer, func(ctx context.Context, name string) ([]byte, error) {
+		// First, since the advice for an account of an app is to make a new one.
+		// Whoever signs a bot in again has only picked the wrong one.
+		if err := h.acceptable(ctx, login, name); err != nil {
+			return nil, err
+		}
 		return h.store.Identity(ctx, login.Provider, name)
 	})
 	if err != nil {

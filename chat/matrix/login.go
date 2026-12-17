@@ -155,7 +155,12 @@ func (p *Provider) beginBrowser(ctx context.Context, client *mautrix.Client, sta
 		return service.Challenge{}, explain(err)
 	}
 	start.Verifier = page.CodeVerifier
-	return p.challenge(service.Challenge{Method: service.MethodBrowser, URL: page.URL, State: page.State}, start)
+	// The library's state is the time and a counter, which can be guessed.
+	challenge := service.Challenge{Method: service.MethodBrowser, State: rand32()}
+	if challenge.URL, err = withState(page.URL, challenge.State); err != nil {
+		return challenge, err
+	}
+	return p.challenge(challenge, start)
 }
 
 func (p *Provider) beginDevice(ctx context.Context, client *mautrix.Client, start pending) (service.Challenge, error) {
@@ -188,14 +193,11 @@ func (p *Provider) beginLegacy(ctx context.Context, client *mautrix.Client, star
 		challenge.Method = service.MethodBrowser
 		// This kind of login carries none of its own.
 		challenge.State = rand32()
-		back, err := url.Parse(start.RedirectURI)
+		back, err := withState(start.RedirectURI, challenge.State)
 		if err != nil {
 			return challenge, err
 		}
-		query := back.Query()
-		query.Set("state", challenge.State)
-		back.RawQuery = query.Encode()
-		challenge.URL = client.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "login", "sso", "redirect"}, map[string]string{"redirectUrl": back.String()})
+		challenge.URL = client.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "login", "sso", "redirect"}, map[string]string{"redirectUrl": back})
 	}
 	if has(mautrix.AuthTypePassword) {
 		challenge.Method = service.MethodPassword
@@ -207,6 +209,17 @@ func (p *Provider) beginLegacy(ctx context.Context, client *mautrix.Client, star
 }
 
 func rand32() string { return random.String(32) }
+
+func withState(address, state string) (string, error) {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return "", err
+	}
+	query := parsed.Query()
+	query.Set("state", state)
+	parsed.RawQuery = query.Encode()
+	return parsed.String(), nil
+}
 
 func (p *Provider) challenge(challenge service.Challenge, start pending) (service.Challenge, error) {
 	if challenge.URL != "" && !p.webURL(challenge.URL) {

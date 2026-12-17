@@ -186,6 +186,15 @@ func TestSigningInAgain(t *testing.T) {
 
 	_, err = w.login(account.ID, "someone")
 	w.kind(err, service.Refused)
+	// No use telling them to make a new account.
+	_, err = w.login(account.ID, "person")
+	if err == nil || !strings.Contains(err.Error(), "The bot is bot, so sign in as that.") {
+		t.Error(err)
+	}
+	_, err = w.login(0, "person")
+	if err == nil || !strings.Contains(err.Error(), "in an app") {
+		t.Error(err)
+	}
 
 	id, err := w.login(account.ID, "bot")
 	w.ok(err)

@@ -9,10 +9,16 @@ if ! command -v go > /dev/null; then
   exec tail -f /dev/null
 fi
 
+# As Rails does: what is set already wins, then .env.development.local.
+for file in .env.development.local .env.development; do
+  [ -f "$file" ] || continue
+  while IFS='=' read -r name value || [ -n "$name" ]; do
+    case "$name" in
+      [A-Z]*) eval "[ -n \"\${$name+set}\" ]" || export "$name=$value" ;;
+    esac
+  done < "$file"
+done
 export RAILS_ENV="${RAILS_ENV:-development}" WATERHOLE_HOST="${WATERHOLE_HOST:-localhost:3000}"
-set -a
-. ./.env.development
-set +a
 
 mkdir -p tmp/sockets
 go build -C chat -o ../tmp/waterhole-chat .

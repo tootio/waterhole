@@ -228,3 +228,14 @@ func TestIDsDontBeginAgain(t *testing.T) {
 		t.Error("ids were used again:", ids)
 	}
 }
+
+// Rails derives the same one; the value is in test/clients/chat_process_test.rb, too.
+func TestTheSecretRailsKnows(t *testing.T) {
+	keys, err := store.NewKeys("0123456789abcdef0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := keys.News(); got != "7249928a250fe379d0110e3d6827d1140455b592fd0f1e2cd1e81ebb3ccb880e" {
+		t.Error(got)
+	}
+}

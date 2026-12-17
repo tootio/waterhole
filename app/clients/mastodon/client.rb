@@ -113,6 +113,9 @@ module Mastodon
           max: 2,
           interval: 0.5,
           backoff_factor: 2,
+          # A server may ask for hours. Nobody sleeps that long in here: whoever
+          # called hears of the error, and comes back later or tells someone.
+          max_interval: 5,
           # 429 is handled by the caller via RateLimited#retry_after, which can
           # honour X-RateLimit-Reset; retrying it here would just burn budget.
           retry_statuses: [ 500, 502, 503, 504 ],

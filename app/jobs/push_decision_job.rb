@@ -1,4 +1,4 @@
-# Retry path only. The happy path is inline in DecisionsController, because the
+# Retry path only. The happy path is inline in RegistrationRequests::Decide, because the
 # moderator is waiting for the answer.
 class PushDecisionJob < ApplicationJob
   queue_as :default

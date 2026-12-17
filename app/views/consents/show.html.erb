@@ -30,6 +30,14 @@
           or Microsoft) issued for reaching that browser.
         </li>
       <% end %>
+      <% if Waterhole::Deployment.chat_bots_enabled? %>
+        <li>
+          Only if your instance has connected a chat bot: your name with the
+          decisions you make, which the bot posts to your team's chat room. The
+          messages are encrypted, but the chat servers see who reacts to them. And if you link your chat account to decide
+          from there, that account's identifier.
+        </li>
+      <% end %>
     </ul>
     <p class="mt-3 text-sm text-stone-700 dark:text-stone-300">
       The details, how long we keep what, and your rights are in the

@@ -14,6 +14,7 @@ class Moderator < ApplicationRecord
   has_one :avatar, dependent: :delete
   has_one :push_preference, dependent: :delete
   has_many :push_subscriptions, dependent: :delete_all
+  has_many :chat_identities, dependent: :delete_all
 
   validates :mastodon_account_id, presence: true,
     uniqueness: { scope: :instance_id }
@@ -88,6 +89,7 @@ class Moderator < ApplicationRecord
       # reaching a browser of someone who asked to be forgotten.
       PushSubscription.where(moderator_id: id).delete_all
       PushPreference.where(moderator_id: id).delete_all
+      ChatIdentity.where(moderator_id: id).delete_all
       instance.rotate_sync_moderator! if instance.sync_moderator_id == id
 
       if notes.exists? || decisions.exists? || votes.exists?

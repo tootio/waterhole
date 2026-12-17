@@ -1,0 +1,27 @@
+# Where the chat process says that there is something to fetch from it, and no more
+# than that. So nothing is lost if this doesn't get through, or if someone else
+# could say it: DispatchChatBotsJob also looks every few seconds.
+#
+# Not an ApplicationController: there is no browser and no session here.
+class Internal::ChatNewsController < ActionController::API
+  before_action :require_chat_process
+
+  def create
+    if params[:channel]
+      bot = ChatBot.due.find_by(channel_id: params[:channel].to_i)
+      RunChatBotJob.perform_later(bot) if bot
+    elsif params[:account]
+      account = ChatAccount.find_by(remote_id: params[:account].to_i)
+      CheckChatAccountJob.perform_later(account) if account
+    end
+    head :no_content
+  end
+
+  private
+
+  def require_chat_process
+    secret = ChatProcess.news_secret
+    given = request.authorization.to_s.delete_prefix("Bearer ")
+    head :forbidden unless secret && ActiveSupport::SecurityUtils.secure_compare(given, secret)
+  end
+end

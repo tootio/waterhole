@@ -7,6 +7,10 @@ class Decision < ApplicationRecord
   ACTIONS = %w[approve reject].freeze
   STATES  = %w[pending succeeded failed conflict].freeze
 
+  # PushDecisionJob succeeds or gives up long before that. What is pending for
+  # longer was cut off, by a restart for example, and nobody is at it any more.
+  ON_ITS_WAY_FOR = 1.day
+
   belongs_to :registration_request
   belongs_to :moderator
 
@@ -17,6 +21,10 @@ class Decision < ApplicationRecord
 
   # One live decision per request -- also the double-submit guard.
   validates :registration_request_id, uniqueness: true
+
+  # Decided, and Mastodon has yet to hear of it.
+  scope :on_its_way, -> { state_pending.where(updated_at: ON_ITS_WAY_FOR.ago..) }
+  def on_its_way? = state_pending? && updated_at.after?(ON_ITS_WAY_FOR.ago)
 
   def approve? = action_approve?
 

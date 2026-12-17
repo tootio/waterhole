@@ -263,6 +263,10 @@ module Waterhole
       ActiveModel::Type::Boolean.new.cast(ENV["WATERHOLE_CHAT_BOTS"]) || false
     end
 
+    # What the chat process encrypts with; here only to know its messages
+    # (ChatProcess.news_secret).
+    def chat_key = ENV["WATERHOLE_CHAT_KEY"].presence
+
     def iftas_dni_url
       ENV["WATERHOLE_IFTAS_DNI_URL"].presence || DomainLists::IftasDni::DEFAULT_CSV_URL
     end

@@ -12,6 +12,8 @@ class Instance < ApplicationRecord
   has_many :registration_requests, dependent: :destroy
   has_many :keyword_rules, dependent: :destroy
   has_many :email_templates, dependent: :destroy
+  has_many :chat_bots, dependent: :destroy
+  has_many :chat_accounts, dependent: :destroy
   has_many :sync_runs, dependent: :destroy
   has_many :registration_stats, dependent: :delete_all
   has_many :purged_registration_stats, dependent: :delete_all
@@ -190,11 +192,15 @@ class Instance < ApplicationRecord
 
   # Deletes what the instance's team built up here, in this order:
   #
+  #   0. its chat bots go, and the accounts signed in for them. What they posted stays in
+  #      the instance's own chat room,
   #   1. its applications are purged, with their notes, votes, flags and decisions,
   #   2. its tombstones go (should it return, sync simply starts afresh),
   #   3. its moderators are forgotten -- deleted outright, since step 1 removed
   #      the notes, decisions and votes that would otherwise keep them anonymised.
   def forget_contents!
+    chat_bots.destroy_all
+    chat_accounts.destroy_all
     registration_requests.find_each(&:purge!)
     purged_registrations.delete_all
     moderators.remembered.find_each(&:forget!)

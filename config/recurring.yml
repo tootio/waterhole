@@ -53,6 +53,12 @@ defaults: &defaults
     class: DispatchPushNotificationsJob
     schedule: every <%= ScheduleInstanceSyncsJob::INTERVAL.in_minutes.to_i %> minutes
 <% end %>
+<% if Waterhole::Deployment.chat_bots_enabled? %>
+  # Optional, operator opt-in: see Waterhole::Deployment.chat_bots_enabled?.
+  dispatch_chat_bots:
+    class: DispatchChatBotsJob
+    schedule: every <%= DispatchChatBotsJob::INTERVAL.to_i %> seconds
+<% end %>
 <% if ActiveModel::Type::Boolean.new.cast(ENV["WATERHOLE_IFTAS_DNI_SYNC"]) %>
   # Optional, operator opt-in: see Waterhole::Deployment.iftas_dni_sync_enabled?.
   # Omitted entirely rather than checked inside the job, so a deployment that

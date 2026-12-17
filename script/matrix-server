@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# A Matrix homeserver for trying out chat bots: Synapse with its login service, and
+# Element to look at it with. Everything is thrown away with "down".
+#
+#   script/matrix-server up      # takes a minute the first time
+#   script/matrix-server token alice  # an access token, for scripts
+#   script/matrix-server user carol   # another account
+#   script/matrix-server down
+#
+#   Homeserver  http://localhost:8018   (what to enter in Waterhole)
+#   Element     http://localhost:8020
+#   Accounts    alice, bob, bot, shared -- the password is the name, plus "-password"
+#
+# Afterwards, `cd chat && go test -tags matrixserver .` runs the bot against it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+synapse=docker.io/matrixdotorg/synapse:v1.167.1
+mas=ghcr.io/element-hq/matrix-authentication-service:1.31.1
+element=docker.io/vectorim/element-web:v1.12.38
+dir="$PWD/tmp/matrix-server"
+net=waterhole-matrix
+label=waterhole.matrix-server
+
+down() {
+  docker ps -aq --filter "label=$label" | xargs docker rm -fv > /dev/null 2>&1 || true
+  docker network rm "$net" > /dev/null 2>&1 || true
+  rm -rf "$dir"
+}
+
+start() { # name, then docker run's arguments
+  local name=$1
+  shift
+  docker run -d --name "$net-$name" --network "$net" --label "$label" "$@" > /dev/null
+}
+
+wait_for() { # url
+  for _ in $(seq 60); do
+    curl -fsS "$1" > /dev/null 2>&1 && return
+    sleep 1
+  done
+  echo "Nothing answers at $1" >&2
+  exit 1
+}
+
+register() { # name
+  docker exec "$net-mas" mas-cli manage register-user --yes "$1" --password "$1-password" > /dev/null 2>&1
+}
+
+up() {
+  down
+  mkdir -p "$dir/synapse" "$dir/mas"
+  docker network create "$net" > /dev/null
+  local secret
+  secret=$(openssl rand -hex 24)
+
+  start db -e POSTGRES_USER=mas -e POSTGRES_HOST_AUTH_METHOD=trust docker.io/library/postgres:18-alpine
+
+  docker run --rm "$mas" config generate 2> /dev/null > "$dir/mas/generated.yaml"
+  ruby -ryaml -e '
+    config = YAML.load_file(ARGV[0])
+    config["http"].merge!("public_base" => "http://localhost:8019/", "issuer" => "http://localhost:8019/")
+    config["database"] = { "uri" => "postgresql://mas@'"$net"'-db/mas" }
+    config["passwords"]["minimum_complexity"] = 0
+    config["matrix"] = { "kind" => "synapse", "homeserver" => "localhost", "secret" => ARGV[1], "endpoint" => "http://'"$net"'-synapse:8008/" }
+    many = { "burst" => 1000, "per_second" => 1000.0 }
+    config["rate_limiting"] = { "login" => { "per_ip" => many, "per_account" => many } }
+    # A Waterhole in development has no https.
+    config["policy"] = { "data" => { "client_registration" => { "allow_host_mismatch" => true, "allow_insecure_uris" => true } } }
+    File.write(ARGV[2], config.to_yaml)' "$dir/mas/generated.yaml" "$secret" "$dir/mas/config.yaml"
+
+  docker run --rm -v "$dir/synapse:/data" -e SYNAPSE_SERVER_NAME=localhost -e SYNAPSE_REPORT_STATS=no "$synapse" generate > /dev/null 2>&1
+  cat >> "$dir/synapse/homeserver.yaml" <<YAML
+
+public_baseurl: http://localhost:8018/
+matrix_authentication_service: {enabled: true, endpoint: "http://$net-mas:8080/", secret: $secret}
+trusted_key_servers: []
+rc_message: {per_second: 1000, burst_count: 1000}
+rc_registration: {per_second: 1000, burst_count: 1000}
+rc_joins: {local: {per_second: 1000, burst_count: 1000}}
+rc_invites: {per_room: {per_second: 1000, burst_count: 1000}, per_user: {per_second: 1000, burst_count: 1000}}
+YAML
+  echo '{"default_server_config": {"m.homeserver": {"base_url": "http://localhost:8018", "server_name": "localhost"}}, "brand": "Element"}' > "$dir/element.json"
+
+  until docker exec "$net-db" pg_isready -U mas > /dev/null 2>&1; do sleep 1; done
+  start mas -p 127.0.0.1:8019:8080 -v "$dir/mas:/config:ro" -e MAS_CONFIG=/config/config.yaml "$mas" server
+  start synapse -p 127.0.0.1:8018:8008 -v "$dir/synapse:/data" "$synapse"
+  start element -p 127.0.0.1:8020:80 -v "$dir/element.json:/app/config.json:ro" "$element"
+  wait_for http://localhost:8019/.well-known/openid-configuration
+  wait_for http://localhost:8018/_matrix/client/versions
+  for user in alice bob bot shared; do register "$user"; done
+  sed -n '/^#   Homeserver/,/^#   Accounts/s/^#   //p' "script/matrix-server"
+}
+
+case "${1:-}" in
+  up) up ;;
+  down) down ;;
+  user) register "$2" ;;
+  token) docker exec "$net-mas" mas-cli manage issue-compatibility-token "$2" "${3:-}" 2>&1 | grep -oE 'mct_[A-Za-z0-9_]+' ;;
+  *) sed -n '2,/^set/s/^# \{0,1\}//p' "$0"; exit 1 ;;
+esac

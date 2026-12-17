@@ -123,16 +123,23 @@ class InstanceOwnerPagesTest < ActionDispatch::IntegrationTest
     assert_select "p", /The one you publish now does not share signals\s+and names @avery as owner\./
   end
 
-  # Signing in contacts nobody before both gates are open.
-  test "the refusal page when signing in shows the same step, without asking the instance" do
-    stub = stub_contact_account("newcomer.example", "hosting")
+  test "the refusal page when signing in suggests the same owner" do
+    stub_contact_account("newcomer.example", "hosting")
     with_chat_bots do
       DnsAllowlist.stub_resolver(dns_records([])) { post session_path, params: { domain: "newcomer.example" } }
     end
 
     assert_response :forbidden
-    assert_select "input[name=owner]:not([value])"
-    assert_record
+    assert_select "input[name=owner][value=hosting]"
+    assert_record(owner: "hosting")
+  end
+
+  test "signing in from a domain the operator refuses never contacts it" do
+    stub = stub_contact_account("spam.example", "x")
+    DomainPolicy.find_or_create_by!(domain: "spam.example") { it.kind = "blocked" }
+    with_chat_bots { post session_path, params: { domain: "spam.example" } }
+
+    assert_response :forbidden
     assert_not_requested stub
   end
 

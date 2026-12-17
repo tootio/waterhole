@@ -10,12 +10,10 @@ module Instances
     attr_reader :submitted
 
     # submitted: what the admin entered. Blank is a choice as well: no owner.
-    # guess: whether to ask the instance for its contact account.
-    def initialize(domain, admission, submitted: nil, guess: true)
+    def initialize(domain, admission, submitted: nil)
       @domain = domain
       @admission = admission
       @submitted = submitted&.to_s
-      @guess = guess
     end
 
     # What was entered, here or in the record, and may not be a username. Of a
@@ -53,7 +51,7 @@ module Instances
     def contact
       return @contact if defined?(@contact)
 
-      ask = @guess && Waterhole::Deployment.chat_bots_enabled? && !@admission.policy_refusal? &&
+      ask = Waterhole::Deployment.chat_bots_enabled? && !@admission.policy_refusal? &&
         !@admission.dns&.unreachable? && !@admission.dns&.ambiguous?
       @contact = (Mastodon::ContactAccount.username(@domain) if ask)
     end

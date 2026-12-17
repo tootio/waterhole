@@ -24,13 +24,24 @@ class Admission
     # Whether the record we suggest should start out with signals=on: yes
     # wherever the admin has opted in, so republishing -- to accept new terms,
     # or to settle conflicting records -- never quietly opts an instance out.
-    # With conflicting records, which one says what is chance; the opt-in we
-    # last recorded is not.
+    # With conflicting records, which one says what is chance, and without an
+    # answer there is nothing to go by; the opt-in we last recorded is neither.
     def suggest_signals?(domain)
-      return Instance.find_by(domain:)&.signals_opted_in? || false if dns&.ambiguous?
+      return Instance.find_by(domain:)&.signals_opted_in? || false if dns&.ambiguous? || dns&.unreachable?
 
       dns&.signals.present?
     end
+
+    # The owner the record names. Where DNS gives no single answer, the one we
+    # last recorded, for the same reason as above.
+    def named_owner(domain)
+      return Instance.find_by(domain:)&.owner_username if dns&.ambiguous? || dns&.unreachable?
+
+      dns&.owner
+    end
+
+    # A record for this deployment that we could read, whatever it says.
+    def record_published? = dns.present? && (dns.verified? || dns.terms_outdated?)
   end
 
   def self.call(domain, resolver: nil) = new(domain, resolver:).call

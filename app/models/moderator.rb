@@ -23,6 +23,12 @@ class Moderator < ApplicationRecord
   # Background sync borrows a moderator's token; only from someone who agreed
   # to their data being processed.
   scope :lending_token, -> { token_usable.where.not(consented_at: nil) }
+  # Whom the DNS record names as owner (#instance_owner?), as long as they are a
+  # moderator here: signed in and agreed, and still with the role. Losing that
+  # costs them their token (VerifyModeratorJob).
+  scope :owners, -> {
+    lending_token.joins(:instance).where("lower(moderators.username) = lower(instances.owner_username)")
+  }
   # Not yet anonymised by forget!.
   scope :remembered, -> { where.not("mastodon_account_id LIKE 'forgotten-%'") }
 
@@ -92,6 +98,13 @@ class Moderator < ApplicationRecord
         destroy!
       end
     end
+  end
+
+  # The one moderator the instance admin named in their DNS record (owner=...),
+  # who may set up the instance's chat bots. Mastodon treats usernames that
+  # differ only in case as the same one.
+  def instance_owner?
+    instance.owner_username.present? && username.casecmp?(instance.owner_username)
   end
 
   def handle = "@#{username}@#{instance.domain}"

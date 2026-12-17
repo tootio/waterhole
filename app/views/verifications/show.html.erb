@@ -61,7 +61,7 @@
   <% end %>
 
   <% if @domain.present? %>
-    <%= render "verifications/instructions", domain: @domain, signals: @signals, admission: @admission %>
+    <%= render "verifications/instructions", domain: @domain, signals: @signals, owner: @owner, admission: @admission %>
   <% else %>
     <%= turbo_frame_tag "verification_result", target: "_top" do %>
       <div class="mt-8">

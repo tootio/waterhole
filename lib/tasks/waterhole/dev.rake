@@ -58,7 +58,7 @@ namespace :waterhole do
       domain = args[:domain].downcase
 
       if args[:spec].present?
-        records = DevDns.records_for_spec(args[:spec]) or
+        records = DevDns.records_for_spec(args[:spec], domain:) or
           abort "Unknown scenario #{args[:spec].inspect}. Run waterhole:dev:dns for the list."
         DevDns.set(domain, records)
 

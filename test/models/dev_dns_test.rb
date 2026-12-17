@@ -48,7 +48,7 @@ class DevDnsTest < ActiveSupport::TestCase
   test "every scenario produces the outcome it is named for" do
     with_legal_documents do
       expected = {
-        "verified" => :verified, "signals" => :verified,
+        "verified" => :verified, "signals" => :verified, "owner" => :verified,
         "terms_outdated" => :terms_outdated, "no_terms" => :terms_outdated,
         "missing" => :not_allowlisted, "other_host" => :not_allowlisted,
         "ambiguous" => :ambiguous, "unreachable" => :unreachable

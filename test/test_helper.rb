@@ -22,11 +22,13 @@ module ActiveSupport
     include MastodonStubs
     include LegalStubs
     include IpStubs
+    include ChatStubs
 
     setup do
       # DnsAllowlist reads WATERHOLE_FAKE_DNS at call time; keep tests hermetic.
       ENV.delete("WATERHOLE_FAKE_DNS")
       ENV.delete("WATERHOLE_POLICY_MODE")
+      ENV.delete("WATERHOLE_CHAT_BOTS")
 
       # Default to a deployment with no legal documents, so the suite asserts the
       # same thing whether or not the developer running it has installed their

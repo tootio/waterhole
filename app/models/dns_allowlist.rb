@@ -7,7 +7,9 @@ require "resolv"
 #
 # Only someone with control of the domain's DNS can publish that, so the record
 # is the instance admin's opt-in. The same goes for cross-instance signals: an
-# optional `signals=on` is the admin's consent to them (see Instance#participating?).
+# optional `signals=on` is the admin's consent to them (see Instance#participating?),
+# and an optional `owner=alice` names the moderator who may set up chat bots for
+# the instance (see Moderator#instance_owner?).
 #
 # The three outcomes are deliberate, and keeping `unreachable` distinct from
 # `not_allowlisted` is the whole point: a resolver failure says NOTHING about
@@ -19,8 +21,16 @@ class DnsAllowlist
 
   SIGNALS_ON = "on"
 
+  # A local Mastodon username, with or without the leading @. A full handle is
+  # refused rather than cut short: alice@elsewhere.example is not our alice.
+  OWNER = /\A@?([a-z0-9_](?:[a-z0-9_.-]{0,62}[a-z0-9_])?)\z/i
+
   # `signals` is nil when the lookup failed: that says nothing about the record.
-  Result = Data.define(:outcome, :records, :error, :accepted_terms, :signals) do
+  # `owner` is nil then too, and also when the record names nobody: go by outcome.
+  # `unreadable_owner` is what the record says where that isn't a username.
+  Result = Data.define(:outcome, :records, :error, :accepted_terms, :signals, :owner, :unreadable_owner) do
+    def initialize(owner: nil, unreadable_owner: nil, **) = super
+
     def verified?        = outcome == :verified
     def terms_outdated?  = outcome == :terms_outdated
     def not_allowlisted? = outcome == :not_allowlisted
@@ -223,10 +233,10 @@ class DnsAllowlist
       # Deliberately its own outcome rather than folded into :not_allowlisted --
       # the admin's remedy is different, and so is the urgency.
       Result.new(outcome: :terms_outdated, records:, error: nil,
-        accepted_terms: addressed.first["accepted"], signals: signals_on?(addressed.first))
+        accepted_terms: addressed.first["accepted"], signals: signals_on?(addressed.first), **owner_in(addressed.first))
     else
       Result.new(outcome: :verified, records:, error: nil, accepted_terms: @required_terms,
-        signals: signals_on?(addressed.first))
+        signals: signals_on?(addressed.first), **owner_in(addressed.first))
     end
   rescue *Resolver::ERRORS => e
     # Says nothing about whether the record exists. Never counts as removal.
@@ -241,28 +251,32 @@ class DnsAllowlist
   # accepted= is appended only when this deployment actually publishes legal
   # documents; otherwise the terms gate is not active and the record stays as it
   # was, so existing instances are unaffected.
-  def self.expected_record(domain, host: nil, terms: :current, signals: false)
-    suggestion(domain, host:, terms:, signals:).record
+  def self.expected_record(domain, host: nil, terms: :current, signals: false, owner: nil)
+    suggestion(domain, host:, terms:, signals:, owner:).record
   end
 
   # What an admin should publish, both as a zone-file line and as the bare
   # value that DNS providers' forms ask for. One computation for both.
   Suggestion = Data.define(:record, :value)
 
-  def self.suggestion(domain, host: nil, terms: :current, signals: false)
-    value = expected_value(host:, terms:, signals:)
+  def self.suggestion(domain, host: nil, terms: :current, signals: false, owner: nil)
+    value = expected_value(host:, terms:, signals:, owner:)
     Suggestion.new(record: %(#{PREFIX}.#{domain}.  IN  TXT  "#{value}"), value:)
   end
 
   # Just the TXT content, for DNS providers whose forms ask for name and value
   # separately. Without quotes: those forms add their own.
-  def self.expected_value(host: nil, terms: :current, signals: false)
+  def self.expected_value(host: nil, terms: :current, signals: false, owner: nil)
     digest = terms == :current ? LegalDocuments.digest : terms
     value  = "v=#{VERSION}; host=#{host || Waterhole::Deployment.host}"
     value += "; accepted=#{digest}" if digest.present?
     value += "; signals=#{SIGNALS_ON}" if signals
+    value += "; owner=#{owner}" if owner.present?
     value
   end
+
+  # The bare username in an owner= value, or nil if it isn't one.
+  def self.owner_username(value) = value.to_s.strip[OWNER, 1]
 
   private
 
@@ -273,6 +287,11 @@ class DnsAllowlist
       key, value = part.split("=", 2)
       [ key.to_s.strip.downcase, value.to_s.strip ] if value
     end.to_h
+  end
+
+  def owner_in(pairs)
+    owner = self.class.owner_username(pairs["owner"])
+    { owner:, unreadable_owner: (pairs["owner"].presence unless owner) }
   end
 
   # Names this protocol version and this deployment's host.

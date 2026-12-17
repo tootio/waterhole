@@ -255,6 +255,14 @@ module Waterhole
 
     def push_configured? = vapid_public_key.present? && vapid_private_key.present?
 
+    # Chat bots that post registrations to a chat room (see ChatBot). Optional,
+    # because applicants' data then leaves this deployment, which the operator's
+    # privacy policy has to say. Off means Waterhole never mentions them, nor
+    # asks an instance to name the owner who would set them up.
+    def chat_bots_enabled?
+      ActiveModel::Type::Boolean.new.cast(ENV["WATERHOLE_CHAT_BOTS"]) || false
+    end
+
     def iftas_dni_url
       ENV["WATERHOLE_IFTAS_DNI_URL"].presence || DomainLists::IftasDni::DEFAULT_CSV_URL
     end

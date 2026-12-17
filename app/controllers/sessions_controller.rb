@@ -3,7 +3,9 @@
 # Two gates must already be open before we will even talk to the server:
 # the operator's allow/blocklist, and a DNS TXT record published by the instance
 # admin. Checking them BEFORE registering an OAuth app matters -- otherwise
-# anyone could make Waterhole issue requests to a host of their choosing.
+# anyone could make Waterhole issue requests to a host of their choosing. The one
+# exception is Mastodon::ContactAccount, which is built for that: the refusal page
+# suggests an owner, as the public page with the same instructions does.
 class SessionsController < ApplicationController
   allow_unauthenticated_access
   # Signing in and out must work before consent; declining depends on it.
@@ -42,6 +44,7 @@ class SessionsController < ApplicationController
 
     unless @admission.admitted?
       @signals = @admission.suggest_signals?(domain)
+      @owner = Instances::OwnerChoice.new(domain, @admission)
       return render :blocked, status: :forbidden
     end
 

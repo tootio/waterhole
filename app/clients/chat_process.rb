@@ -97,7 +97,7 @@ class ChatProcess
       [ response.code.to_i, JSON.parse(response.body) ]
     end
   rescue Errno::ENOENT, Errno::ECONNREFUSED, Errno::EACCES
-    raise Chat::Unavailable, NOT_RUNNING
+    raise Chat::ProcessMissing, NOT_RUNNING
   rescue Timeout::Error
     raise Chat::Unavailable, "Waterhole's chat process took too long to answer."
   rescue SystemCallError, IOError, JSON::ParserError, Net::HTTPBadResponse

@@ -90,9 +90,9 @@ class ChatBot < ApplicationRecord
     update_columns(**trouble(message), halted_at: halted_at || Time.current, next_run_at: 1.hour.from_now, updated_at: Time.current)
   end
 
-  def back_off!(message)
+  def back_off!(message, at_most: MAX_BACKOFF)
     failures = consecutive_failures + 1
-    wait = [ (10 * 2**[ failures, 10 ].min).seconds, MAX_BACKOFF ].min
+    wait = [ (10 * 2**[ failures, 10 ].min).seconds, at_most ].min
     update_columns(**trouble(message), consecutive_failures: failures, next_run_at: Time.current + wait, updated_at: Time.current)
   end
 

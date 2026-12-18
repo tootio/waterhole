@@ -18,6 +18,9 @@ module Chat
     # Lets the first sync finish with a request: the mail server lookup and the
     # flags it brings arrive a moment after the request does.
     SETTLE_FOR = 1.minute
+    # When the chat process isn't there. DispatchChatBotsJob looks every few
+    # seconds, so the bots go on within half a minute of it being back.
+    PROCESS_MISSING_WAIT = 15.seconds
 
     # That lookup waits for all other jobs, and may fail. Cards are not corrected
     # afterwards, so they wait for it, but only this long. Then they say that it
@@ -65,6 +68,8 @@ module Chat
       @bot.halt!(e.message)
     rescue RateLimited => e
       @bot.slow_down!(e.retry_after)
+    rescue ProcessMissing => e
+      @bot.back_off!(e.message, at_most: PROCESS_MISSING_WAIT)
     rescue Unavailable => e
       @bot.back_off!(e.message)
     rescue Timeout::Error

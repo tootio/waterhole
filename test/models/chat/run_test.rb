@@ -465,6 +465,16 @@ class Chat::RunTest < ActiveSupport::TestCase
     assert_includes ChatBot.due, @bot
   end
 
+  # It isn't someone else's server that needs a rest, and nobody should have to
+  # wait minutes after a restart of it.
+  test "looks again soon for a chat process that isn't there" do
+    @chat.fail_on(:poll, Chat::ProcessMissing.new(ChatProcess::NOT_RUNNING))
+    5.times { run_bot }
+    assert_equal 5, @bot.reload.consecutive_failures
+    assert_operator @bot.next_run_at, :<=, Chat::Run::PROCESS_MISSING_WAIT.from_now
+    assert_equal ChatProcess::NOT_RUNNING, @bot.last_error
+  end
+
   test "a service that takes forever to say what's new is one that is down" do
     @chat.define_singleton_method(:poll) { |_| sleep 1 }
     stub_const(Chat::Run, :BUDGET, 0.05) { run_bot }

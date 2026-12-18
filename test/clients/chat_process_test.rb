@@ -75,7 +75,9 @@ class ChatProcessTest < ActiveSupport::TestCase
   end
 
   test "says so when it isn't running, or dies on the way" do
-    assert_match(/not running/, error_from { ChatProcess.new.health }.message)
+    missing = error_from { ChatProcess.new.health }
+    assert_instance_of Chat::ProcessMissing, missing
+    assert_match(/not running/, missing.message)
 
     serve "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{"
     assert_instance_of Chat::Unavailable, error_from { ChatProcess.new.health }

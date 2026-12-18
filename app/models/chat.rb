@@ -19,6 +19,9 @@ module Chat
   Unavailable = Class.new(Error)
   # This one message is the problem, not the service: the next may well go.
   Unprocessable = Class.new(Unavailable)
+  # Our own chat process isn't there, while it starts or restarts, for example.
+  # Waiting longer spares no one, and asking is cheap, so bots ask again soon.
+  ProcessMissing = Class.new(Unavailable)
 
   class RateLimited < Error
     attr_reader :retry_after

@@ -149,12 +149,12 @@ func (h *Hub) Send(ctx context.Context, channelID store.ID, key string, message 
 	return h.once(ctx, r, channel, key, func() (string, error) { return r.session.Send(ctx, channel.Room, key, message) })
 }
 
-func (h *Hub) Edit(ctx context.Context, channelID store.ID, key, messageID, text string) (string, error) {
+func (h *Hub) Edit(ctx context.Context, channelID store.ID, key, messageID string, message service.Message) (string, error) {
 	channel, r, err := h.channel(ctx, channelID)
 	if err != nil {
 		return "", err
 	}
-	return h.once(ctx, r, channel, key, func() (string, error) { return r.session.Edit(ctx, channel.Room, key, messageID, text) })
+	return h.once(ctx, r, channel, key, func() (string, error) { return r.session.Edit(ctx, channel.Room, key, messageID, message) })
 }
 
 // once sends what has this key, or returns what was sent with it. Services look

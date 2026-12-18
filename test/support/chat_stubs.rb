@@ -59,7 +59,7 @@ module ChatStubs
   # which one it is. Same key, same message: as the real ones have to.
   class FakeAdapter
     attr_accessor :interactions
-    attr_reader :sent, :removed, :polled
+    attr_reader :sent, :removed, :polled, :links
 
     def initialize
       @interactions = []
@@ -67,6 +67,7 @@ module ChatStubs
       @sent = {}
       @removed = []
       @polled = []
+      @links = [] # of closed cards
       @failures = {}
       @lost = {}
     end
@@ -93,7 +94,10 @@ module ChatStubs
 
     def post(card, key:) = deliver(:post, card, key)
     def announce(text, key:, url: nil) = deliver(:announce, text, key)
-    def close(_id, text, key:) = deliver(:close, text, key)
+    def close(_id, text, url:, key:)
+      links << url
+      deliver(:close, text, key)
+    end
     def reply(_interaction, text, key:, card_id: nil) = deliver(:reply, text, key)
 
     def remove(id, key:)

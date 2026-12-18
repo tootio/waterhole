@@ -53,7 +53,9 @@ type homeserver struct {
 	bodies   map[string]json.RawMessage
 	syncs    chan any
 	messages []any
-	failures int // of reading messages, before it works
+	avatar   string
+	fixed    bool // avatars can't be changed
+	failures int  // of reading messages, before it works
 }
 
 func newHomeserver(t *testing.T) *homeserver {
@@ -121,6 +123,22 @@ func newHomeserver(t *testing.T) *homeserver {
 		who := h.AccessTokenToUserID[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
 		return map[string]any{"user_id": who.UserID, "device_id": who.DeviceID}
 	})
+	route("GET /_matrix/client/v3/profile/{user}/avatar_url", func(*http.Request) any { return map[string]any{"avatar_url": h.avatar} })
+	route("PUT /_matrix/client/v3/profile/{user}/avatar_url", func(r *http.Request) any {
+		var body struct {
+			URL string `json:"avatar_url"`
+		}
+		json.NewDecoder(r.Body).Decode(&body)
+		h.avatar = body.URL
+		return map[string]any{}
+	})
+	route("GET /_matrix/client/v3/capabilities", func(*http.Request) any {
+		if !h.fixed {
+			return map[string]any{"capabilities": map[string]any{}}
+		}
+		return map[string]any{"capabilities": map[string]any{"m.set_avatar_url": map[string]any{"enabled": false}}}
+	})
+	route("POST /_matrix/media/v3/upload", func(*http.Request) any { return map[string]any{"content_uri": "mxc://example.org/mammoth"} })
 	route("POST /_matrix/client/v3/user/{user}/filter", func(*http.Request) any { return map[string]any{"filter_id": "1"} })
 	route("POST /_matrix/client/v3/rooms/{room}/join", func(*http.Request) any { return map[string]any{"room_id": room} })
 	route("POST /_matrix/client/v3/rooms/{room}/leave", func(*http.Request) any { return map[string]any{} })

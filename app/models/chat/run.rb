@@ -115,7 +115,8 @@ module Chat
       decided = @bot.cards.state_open.joins(:registration_request).merge(RegistrationRequest.resolved)
         .includes(registration_request: [ :instance, { decision: :moderator } ])
       work_off(decided.limit(CLOSES_PER_RUN)) do |card|
-        id = @adapter.close(card.message_ids.first, Card.verdict(card.registration_request), key: card.key("close"))
+        request = card.registration_request
+        id = @adapter.close(card.message_ids.first, Card.verdict(request), url: Card.url(request), key: card.key("close"))
         card.remember_message(id, state: "closed")
       rescue Unprocessable => e
         # The service may not have that message any more.

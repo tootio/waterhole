@@ -17,8 +17,8 @@ module Chat
     # Each returns the id of the message it sent.
     def post(card, key:) = raise(NotImplementedError)
     def announce(text, url: nil, key:) = raise(NotImplementedError)
-    # Replaces the card with one line.
-    def close(message_id, text, key:) = raise(NotImplementedError)
+    # Replaces the card with one line, and the link.
+    def close(message_id, text, url:, key:) = raise(NotImplementedError)
     # Answers the person behind an interaction. card_id: the card it is about, if
     # any, so that services with threads can keep it there.
     def reply(interaction, text, key:, card_id: nil) = raise(NotImplementedError)

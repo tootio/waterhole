@@ -2,6 +2,7 @@ package matrix
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,9 @@ type Session struct {
 	client *mautrix.Client
 	crypto *cryptohelper.CryptoHelper
 	db     *dbutil.Database
+
+	// Whether the matter of the account's picture is settled. Only Run uses it.
+	pictured bool
 }
 
 func (p *Provider) Open(account service.Account, vault service.Vault, listener service.Listener) (service.Session, error) {
@@ -186,7 +190,52 @@ func (s *Session) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.picture(ctx, client)
 	return explain(client.SyncWithContext(ctx))
+}
+
+// The mammoth of public/icon.svg, with room around it: apps cut a circle out of it.
+//
+//go:embed avatar.png
+var avatar []byte
+
+// picture gives the account one, unless it has one already. Its owner can't do that
+// in an app without getting in the way of the bot's keys. Homeservers may not allow
+// it, and the bot works without.
+func (s *Session) picture(ctx context.Context, client *mautrix.Client) {
+	if s.pictured {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if err := s.setPicture(ctx, client); err != nil {
+		s.provider.log.Warn().Err(err).Stringer("user_id", s.user).Msg("Can't set the bot's picture")
+	}
+}
+
+func (s *Session) setPicture(ctx context.Context, client *mautrix.Client) error {
+	current, err := client.GetOwnAvatarURL(ctx)
+	if err != nil {
+		return err
+	} else if !current.IsEmpty() {
+		s.pictured = true
+		return nil
+	}
+	// An upload stays there, used or not. So we ask first, and upload only once even
+	// if the homeserver then refuses it all the same.
+	can, err := client.Capabilities(ctx)
+	if err != nil {
+		return err
+	}
+	s.pictured = true
+	if !can.Capabilities.SetAvatarURL.IsEnabled() {
+		return nil
+	}
+	uploaded, err := client.UploadBytesWithName(ctx, avatar, "image/png", "waterhole.png")
+	if err != nil {
+		return err
+	}
+	return client.SetAvatarURL(ctx, uploaded.ContentURI)
 }
 
 func (s *Session) ready() (*mautrix.Client, error) {
@@ -298,10 +347,8 @@ func (s *Session) Send(ctx context.Context, room, key string, message service.Me
 }
 
 // Edit leaves the original in the room's history until that is removed.
-func (s *Session) Edit(ctx context.Context, room, key, messageID, text string) (string, error) {
-	content := &event.MessageEventContent{MsgType: event.MsgText, Body: text, Mentions: &event.Mentions{}}
-	content.SetEdit(id.EventID(messageID))
-	return s.send(ctx, room, key, content, false)
+func (s *Session) Edit(ctx context.Context, room, key, messageID string, message service.Message) (string, error) {
+	return s.send(ctx, room, key, formatEdit(messageID, message), false)
 }
 
 func (s *Session) send(ctx context.Context, room, key string, content *event.MessageEventContent, anywhere bool) (string, error) {

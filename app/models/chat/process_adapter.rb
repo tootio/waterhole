@@ -25,7 +25,7 @@ module Chat
     end
 
     def announce(text, key:, url: nil) = process.send_message(channel, key:, text:, url: url.to_s)
-    def close(message_id, text, key:) = process.edit_message(channel, message_id, text, key:)
+    def close(message_id, text, url:, key:) = process.edit_message(channel, message_id, text, url:, key:)
 
     def reply(interaction, text, key:, card_id: nil)
       process.send_message(channel, key:, text:, reply_to: { event: interaction.id, sender: interaction.sender, thread: card_id.to_s })

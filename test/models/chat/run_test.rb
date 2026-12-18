@@ -110,6 +110,7 @@ class Chat::RunTest < ActiveSupport::TestCase
     assert_requested approve
     assert_equal moderators(:blake), request.reload.decision.moderator
     assert_equal [ "✅ @#{request.username}@alpha.example was approved by Blake." ], @chat.told(:close)
+    assert_equal [ Chat::Card.url(request) ], @chat.links
     assert_empty @chat.told(:reply)
   end
 

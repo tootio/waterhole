@@ -59,7 +59,7 @@ class ChatProcess
   # after: nil means from now on.
   def channel_events(id, after:) = events("channels/#{id}/events", after)
   def send_message(id, key:, **message) = request(:post, "channels/#{id}/messages", key:, **message)["id"]
-  def edit_message(id, message_id, text, key:) = request(:put, "channels/#{id}/messages", key:, id: message_id, text:)["id"]
+  def edit_message(id, message_id, text, url:, key:) = request(:put, "channels/#{id}/messages", key:, id: message_id, text:, url:)["id"]
   def remove_message(id, message_id, key:) = request(:delete, "channels/#{id}/messages", key:, id: message_id)
 
   # What we still have. It drops the rest.

@@ -34,9 +34,25 @@ func format(message service.Message) *event.MessageEventContent {
 		content.Body = message.Text
 		if message.URL != "" {
 			content.Body += " " + message.URL
+			content.Format = event.FormatHTML
+			content.FormattedBody = html.EscapeString(message.Text) + "<br>" + link(message.URL)
 		}
 	}
 	return content
+}
+
+func formatEdit(messageID string, message service.Message) *event.MessageEventContent {
+	content := format(message)
+	// What apps show that don't know edits. The library cuts it short, and with it
+	// the outcome and the link.
+	whole := "* " + content.Body
+	content.SetEdit(id.EventID(messageID))
+	content.Body = whole
+	return content
+}
+
+func link(url string) string {
+	return `<a href="` + html.EscapeString(url) + `">Open in Waterhole</a>`
 }
 
 func formatCard(content *event.MessageEventContent, card *service.Card) {
@@ -47,7 +63,7 @@ func formatCard(content *event.MessageEventContent, card *service.Card) {
 		rich = append(rich, html.EscapeString(row[0])+": "+strings.ReplaceAll(html.EscapeString(row[1]), "\n", "<br>"))
 	}
 	text = append(text, card.URL)
-	rich = append(rich, `<a href="`+html.EscapeString(card.URL)+`">Open in Waterhole</a>`)
+	rich = append(rich, link(card.URL))
 	for _, note := range append(append([]string{}, card.Notes...), hint) {
 		text = append(text, note)
 		rich = append(rich, "<em>"+html.EscapeString(note)+"</em>")

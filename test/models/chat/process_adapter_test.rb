@@ -46,6 +46,13 @@ class Chat::ProcessAdapterTest < ActiveSupport::TestCase
     ] }, requests.sole.last[:card])
   end
 
+  test "a closed card still links to the registration" do
+    requests = stub_chat_process("put channels/messages" => { "id" => "$2" })
+
+    assert_equal "$2", @adapter.close("$1", "Done.", url: "https://w/1", key: "close-1")
+    assert_equal({ key: "close-1", id: "$1", text: "Done.", url: "https://w/1" }, requests.sole.last)
+  end
+
   test "answers in the thread of the card" do
     requests = stub_chat_process
     @adapter.reply(Chat::Interaction.new(id: "$2", sender: "@a:x", action: "approve"), "No.", key: "k", card_id: "$card")

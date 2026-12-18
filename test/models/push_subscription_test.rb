@@ -9,7 +9,8 @@ class PushSubscriptionTest < ActiveSupport::TestCase
       "https://jmt17.google.com/fcm/send/abc" => "Google",
       "https://web.push.apple.com/abc" => "Apple",
       "https://updates.push.services.mozilla.com/wpush/v2/abc" => "Mozilla",
-      "https://wns2-par02p.notify.windows.com/w/?token=abc" => "Microsoft"
+      "https://wns2-par02p.notify.windows.com/w/?token=abc" => "Microsoft",
+      "https://push.helium.computer/abc" => "Helium"
     }.each do |endpoint, service|
       assert_equal service, subscribe_browser(moderators(:avery), endpoint:).push_service
     end
@@ -23,6 +24,7 @@ class PushSubscriptionTest < ActiveSupport::TestCase
       https://fcm.googleapis.com.evil.example/x
       https://evilfcm.googleapis.com/x
       https://evilpush.apple.com/x
+      https://evilpush.helium.computer/x
       https://fcm.googleapis.com:8443/x
       https://user@fcm.googleapis.com/x
       not\ a\ url

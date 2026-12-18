@@ -164,10 +164,10 @@ every lookup happens on our own server.
 > otherwise delete it together with this note.**
 
 A push notification reaches a moderator's browser through the push service of
-that browser's vendor (Apple, Google, Mozilla or Microsoft), which sees your
-browser's push address and when a message was sent, and so may learn that this
-service sent you one. The message itself is encrypted, and contains only a count
-such as "2 new registrations are waiting": no applicant's data and no instance name.
+that browser's vendor, which sees your browser's push address and when a message
+was sent, and so may learn that this service sent you one. The message itself is
+encrypted, and contains only a count such as "2 new registrations are waiting": no
+applicant's data and no instance name.
 
 > **Optional — keep the next three paragraphs only if you set `WATERHOLE_CHAT_BOTS`;
 > otherwise delete them together with this note.**

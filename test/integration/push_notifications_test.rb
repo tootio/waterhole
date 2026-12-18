@@ -256,7 +256,7 @@ class PushNotificationsTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_match(/Add to Home Screen/, response.body)
-    assert_match(/Apple, Google, Mozilla or Microsoft/, response.body)
+    assert_match(/push service of your browser's vendor/, response.body)
   end
 
   test "the worker and manifest are public, and the worker can take scope /" do

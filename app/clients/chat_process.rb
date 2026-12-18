@@ -15,7 +15,7 @@ class ChatProcess
   }.freeze
 
   class << self
-    def socket_path = ENV["WATERHOLE_CHAT_SOCKET"].presence || Rails.root.join("tmp/sockets/chat.sock").to_s
+    def socket_path = ENV["WATERHOLE_CHAT_SOCKET"].presence || Rails.root.join("tmp/chat/chat.sock").to_s
 
     # What it proves itself with when it tells us something
     # (Internal::ChatNewsController). Derived the same way in chat/store/secrets.go.

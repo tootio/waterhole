@@ -8,7 +8,8 @@ class PushSubscription < ApplicationRecord
     "jmt17.google.com" => "Google",
     "push.apple.com" => "Apple",
     "push.services.mozilla.com" => "Mozilla",
-    "notify.windows.com" => "Microsoft"
+    "notify.windows.com" => "Microsoft",
+    "push.helium.computer" => "Helium"
   }.freeze
   # Its encrypted form has to fit a btree index entry (2704 bytes).
   MAX_ENDPOINT_LENGTH = 1500

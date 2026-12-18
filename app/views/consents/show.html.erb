@@ -26,8 +26,8 @@
       <% if Waterhole::Deployment.push_configured? %>
         <li>
           Only if you use push notifications: your notification settings and
-          time zone, and the address your browser's vendor (Apple, Google, Mozilla
-          or Microsoft) issued for reaching that browser.
+          time zone, and the address your browser's vendor issued for reaching that
+          browser.
         </li>
       <% end %>
       <% if Waterhole::Deployment.chat_bots_enabled? %>

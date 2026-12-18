@@ -65,6 +65,30 @@ Rails.application.routes.draw do
   # Reveal health status on /up
   get "up" => "rails/health#show", as: :rails_health_check
 
+  # --- chat bots ---------------------------------------------------------------
+  # Only where the operator allows them: see Waterhole::Deployment.chat_bots_enabled?.
+  constraints ->(_request) { Waterhole::Deployment.chat_bots_enabled? } do
+    resource :chat_login, path: "chat_bots/login", except: :edit do
+      get :callback
+      post :password
+    end
+    resources :chat_bots, except: :show do
+      member do
+        # Giving the bot its room.
+        get :room
+        post :connect
+        post :check
+        post :pause
+        post :resume
+      end
+      # The current moderator's own chat account.
+      resource :link, only: %i[create destroy], controller: "chat_links"
+    end
+    get "/help/chat_bots", to: "help#chat_bots", as: :chat_bots_help
+    # The chat process, saying that there is something to fetch from it.
+    post "/internal/chat/news", to: "internal/chat_news#create", as: :chat_news
+  end
+
   # --- push notifications ------------------------------------------------------
   # Only on a deployment that configured them: see Waterhole::Deployment.push_configured?.
   constraints ->(_request) { Waterhole::Deployment.push_configured? } do

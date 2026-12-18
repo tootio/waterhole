@@ -88,6 +88,70 @@ namespace :waterhole do
       report.call(domain)
     end
 
+    # The sync is what makes a request look real: country and network, flags,
+    # mail servers. Rows created by hand skip all of it, so these go through
+    # the sync's own import with payloads shaped like Mastodon's.
+    #
+    # The addresses are real networks' (the lookups know them) and the people
+    # made up. Mastodon doesn't know these accounts, so approving or rejecting
+    # one fails at the Mastodon step.
+    demo_people = [
+      { username: "juniper_bakes", email: "juniper@fastmail.com", ip: "87.128.0.1", locale: "de",
+        display_name: "Juniper", note: "Baker in Leipzig. Sourdough, rye, too much flour.",
+        invite_request: "Hi! I run a small bakery in Leipzig and would like to share bread photos with the local community." },
+      { username: "seo_deals", email: "deals4u@mailinator.com", ip: "159.89.10.20", locale: "en",
+        invite_request: "best seo backlinks cheap airdrop click my link" },
+      { username: "quiet_owl", email: "quiet.owl@gmail.com", ip: "73.0.0.1", locale: "en" },
+      { username: "night_relay", email: "night_relay@proton.me", ip: "185.220.101.1", locale: "en",
+        invite_request: "I care about privacy and would like an account here." },
+      { username: "maple_reads", email: "maple.reads@outlook.com", ip: "92.40.0.1", locale: "en",
+        display_name: "Maple", note: "Reading my way through the classics, one chapter a night.",
+        invite_request: "Saw your server in a book club thread. I'd love to join the discussions." }
+    ]
+
+    desc "Create demo registration requests as the sync would, development only: rake 'waterhole:dev:registrations[alpha.example,3]'"
+    task :registrations, %i[domain count] => :environment do |_, args|
+      development_only.call
+
+      instance =
+        if args[:domain].present?
+          Instance.find_by(domain: args[:domain].downcase) or abort "No instance #{args[:domain]}."
+        else
+          # Most likely the one being tried out.
+          ChatBot.order(:id).last&.instance || Instance.order(:id).first or abort "No instances. Run bin/rails db:seed first."
+        end
+      count = Integer(args[:count].presence || 2, exception: false) or abort "Not a number: #{args[:count]}"
+
+      demo_people.shuffle.cycle.first(count).each do |person|
+        # A suffix, so running this again makes new people, not the same ones
+        # matched as seen before.
+        suffix = SecureRandom.random_number(10_000).to_s.rjust(4, "0")
+        local, domain = person[:email].split("@")
+        payload = {
+          "id" => SecureRandom.random_number(10**17).to_s,
+          "username" => "#{person[:username]}#{suffix}",
+          "email" => "#{local}#{suffix}@#{domain}",
+          "ip" => person[:ip],
+          "locale" => person[:locale],
+          "confirmed" => true, "approved" => false, "disabled" => false,
+          "created_at" => rand(5..90).minutes.ago.iso8601,
+          "invite_request" => person[:invite_request],
+          "account" => { "display_name" => person[:display_name].to_s, "note" => person[:note].to_s }
+        }
+        RegistrationRequests::Import.call(instance, payload)
+
+        request = instance.registration_requests.find_by!(mastodon_account_id: payload["id"])
+        details = [ request.ip_country, request.ip_asn_org, request.flags.map(&:rule).join(", ").presence ].compact
+        puts format("  %-20s %s", request.username, details.join(" · "))
+      end
+
+      puts
+      puts "Created on #{instance.domain}. Mail servers are looked up by a job, and may add flags when it has run."
+      if instance.chat_bots.any?
+        puts "Its chat bot posts them a minute after they arrive, while bin/dev runs."
+      end
+    end
+
     # Revocation takes Instances::ApplyVerification::FAILURES_BEFORE_REVOCATION
     # consecutive failures, and the job that counts them runs hourly -- so
     # watching an instance lose access otherwise means waiting three hours.

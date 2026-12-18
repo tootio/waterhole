@@ -31,6 +31,14 @@ Access requires two things:
    accounts allowed to manage users on their instance can sign in, and what they
    may do is determined by that role, not by us.
 
+> **Optional — keep this paragraph only if you set `WATERHOLE_CHAT_BOTS`;
+> otherwise delete it together with this note.**
+
+The record can also name one of the instance's moderators as its owner, who may
+connect a chat bot. It posts applications to a chat room the owner chooses, where
+everyone in the room can read them without signing in here. The instance decides who
+is in that room, and answers for using that chat server for its applicants' data.
+
 If one of these documents changes, its fingerprint changes and the record
 becomes stale. The
 instance administrator must republish it to continue using the service. We will

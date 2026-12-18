@@ -10,9 +10,75 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "chat_accounts", force: :cascade do |t|
+    t.bigint "instance_id"
+    t.string "provider", null: false
+    t.uuid "remote_id", null: false
+    t.string "name", null: false
+    t.string "server", null: false
+    t.datetime "signed_out_at"
+    t.bigint "cursor", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["instance_id"], name: "index_chat_accounts_on_instance_id"
+    t.index ["provider"], name: "index_chat_accounts_shared", unique: true, where: "(instance_id IS NULL)"
+    t.index ["remote_id"], name: "index_chat_accounts_on_remote_id", unique: true
+  end
+
+  create_table "chat_bots", force: :cascade do |t|
+    t.bigint "instance_id", null: false
+    t.bigint "chat_account_id", null: false
+    t.string "name", null: false
+    t.boolean "enabled", default: true, null: false
+    t.uuid "channel_id"
+    t.string "room"
+    t.string "room_name"
+    t.string "card_fields", default: [], null: false, array: true
+    t.text "cursor"
+    t.jsonb "answers", default: {}, null: false
+    t.datetime "announce_from", null: false
+    t.datetime "checked_at"
+    t.string "last_error"
+    t.datetime "last_error_at"
+    t.datetime "halted_at"
+    t.integer "consecutive_failures", default: 0, null: false
+    t.datetime "next_run_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["channel_id"], name: "index_chat_bots_on_channel_id", unique: true
+    t.index ["chat_account_id"], name: "index_chat_bots_on_chat_account_id"
+    t.index ["instance_id"], name: "index_chat_bots_on_instance_id"
+  end
+
+  create_table "chat_cards", force: :cascade do |t|
+    t.bigint "chat_bot_id", null: false
+    t.bigint "registration_request_id"
+    t.string "message_ids", default: [], null: false, array: true
+    t.string "state", default: "posting", null: false
+    t.boolean "queued", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["chat_bot_id", "registration_request_id"], name: "index_chat_cards_on_chat_bot_id_and_registration_request_id", unique: true
+    t.index ["registration_request_id"], name: "index_chat_cards_on_registration_request_id"
+    t.check_constraint "state::text = ANY (ARRAY['posting'::character varying, 'open'::character varying, 'closed'::character varying, 'summarised'::character varying]::text[])", name: "chat_cards_state_check"
+  end
+
+  create_table "chat_identities", force: :cascade do |t|
+    t.bigint "chat_bot_id", null: false
+    t.bigint "moderator_id", null: false
+    t.string "external_id"
+    t.string "link_code_digest"
+    t.datetime "link_code_expires_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["chat_bot_id", "external_id"], name: "index_chat_identities_on_chat_bot_id_and_external_id", unique: true
+    t.index ["chat_bot_id", "moderator_id"], name: "index_chat_identities_on_chat_bot_id_and_moderator_id", unique: true
+    t.index ["moderator_id"], name: "index_chat_identities_on_moderator_id"
+  end
 
   create_table "decisions", force: :cascade do |t|
     t.string "action", null: false
@@ -329,6 +395,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_100000) do
     t.check_constraint "vote::text = ANY (ARRAY['approve'::text, 'reject'::text])", name: "votes_vote_check"
   end
 
+  add_foreign_key "chat_accounts", "instances"
+  add_foreign_key "chat_bots", "chat_accounts"
+  add_foreign_key "chat_bots", "instances"
+  add_foreign_key "chat_cards", "chat_bots"
+  add_foreign_key "chat_cards", "registration_requests", on_delete: :nullify
+  add_foreign_key "chat_identities", "chat_bots"
+  add_foreign_key "chat_identities", "moderators"
   add_foreign_key "decisions", "moderators"
   add_foreign_key "decisions", "registration_requests"
   add_foreign_key "email_templates", "instances"

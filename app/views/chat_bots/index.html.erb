@@ -1,0 +1,45 @@
+<% content_for :page_title, "Chat bots" %>
+<%# Shows that linking worked as soon as the bot has seen the code. %>
+<%= turbo_stream_from current_moderator, :chat_identities %>
+<%= render "shared/my_herd_tabs" %>
+
+<div class="mb-4 flex items-center justify-between gap-3">
+  <div>
+    <h1 class="text-2xl font-semibold tracking-tight">Chat bots</h1>
+    <p class="mt-1 text-sm text-stone-600 dark:text-stone-300">
+      A bot posts new registrations to your team's chat room, where moderators who linked their account can approve and reject them.
+      <%= link_to "How it works", chat_bots_help_path, data: { action: "modal#open" }, class: "underline" %>
+    </p>
+  </div>
+  <% if instance_owner? && @chat_bots.size < ChatBot::MAX_PER_INSTANCE %>
+    <%= link_to "Add bot", new_chat_bot_path, class: button_classes(:solid, "shrink-0 px-4 py-2 text-sm") %>
+  <% end %>
+</div>
+
+<% if current_instance.owner_username.blank? %>
+  <p class="mb-4 rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+    Your DNS record names no owner. Bots are set up by the owner, and only run while there is one.
+    <%= link_to "How to name one", herd_path(current_instance, anchor: "owner"), class: "underline" %>
+  </p>
+<% elsif current_instance.owner.nil? %>
+  <p class="mb-4 rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+    Your DNS record names @<%= current_instance.owner_username %> as owner, but they are no moderator here at the moment.
+    No bot runs until they sign in, or your instance admin
+    <%= link_to "names someone else", herd_path(current_instance, anchor: "owner"), class: "underline" %>.
+  </p>
+<% elsif !instance_owner? %>
+  <p class="mb-4 text-sm text-stone-600 dark:text-stone-300">
+    @<%= current_instance.owner_username %>, the <%= link_to "owner", herd_path(current_instance, anchor: "owner"), class: "underline" %>
+    of your herd, sets these up.
+  </p>
+<% end %>
+
+<% if @chat_bots.any? %>
+  <ul class="space-y-4">
+    <%= render partial: "chat_bot", collection: @chat_bots %>
+  </ul>
+<% else %>
+  <p class="rounded-lg border border-dashed border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-6 py-12 text-center text-stone-500 dark:text-stone-400">
+    No chat bots yet.
+  </p>
+<% end %>

@@ -1,0 +1,37 @@
+<% content_for :page_title, "New chat bot" %>
+<%= render "shared/my_herd_tabs" %>
+
+<div class="max-w-2xl">
+  <h1 class="mb-4 text-2xl font-semibold tracking-tight">Which account should the bot use?</h1>
+
+  <ul class="space-y-4">
+    <% @shared.each do |account| %>
+      <li class="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
+        <div class="grow basis-72">
+          <h2 class="break-all font-medium"><%= account.name %></h2>
+          <p class="mt-1 text-sm text-stone-600 dark:text-stone-300">
+            Shared by everyone on this Waterhole, so there is nothing to sign in. Its messages also go through
+            <strong><%= account.operator %></strong>, its chat server, which can't read them.
+          </p>
+        </div>
+        <%= link_to "Use this one", new_chat_bot_path(account: account.id), class: button_classes(:solid, "px-4 py-2 text-sm") %>
+      </li>
+    <% end %>
+    <% @own.each do |account| %>
+      <li class="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
+        <div class="grow basis-72">
+          <h2 class="break-all font-medium"><%= account.name %></h2>
+          <p class="mt-1 text-sm text-stone-600 dark:text-stone-300">Your herd's own account, already signed in.</p>
+        </div>
+        <%= link_to "Use this one", new_chat_bot_path(account: account.id), class: button_classes(:outline, "px-4 py-2 text-sm") %>
+      </li>
+    <% end %>
+    <li class="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
+      <div class="grow basis-72">
+        <h2 class="font-medium"><%= @own.any? ? "Another account" : "An account of your own" %></h2>
+        <p class="mt-1 text-sm text-stone-600 dark:text-stone-300">Make one just for the bot on a homeserver you trust, and sign it in here.</p>
+      </div>
+      <%= link_to "Sign in", new_chat_login_path, class: button_classes(:outline, "px-4 py-2 text-sm") %>
+    </li>
+  </ul>
+</div>

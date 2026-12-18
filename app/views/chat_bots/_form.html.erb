@@ -1,0 +1,47 @@
+<%= form_with model: chat_bot, class: "space-y-4 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5" do |f| %>
+  <% if chat_bot.errors.any? %>
+    <div class="rounded bg-red-50 dark:bg-red-950 px-3 py-2 text-sm text-red-900 dark:text-red-200" role="alert">
+      <%= chat_bot.errors.full_messages.to_sentence %>
+    </div>
+  <% end %>
+
+  <%= hidden_field_tag :account, chat_bot.chat_account_id if chat_bot.new_record? %>
+
+  <div>
+    <%= f.label :name, class: "block text-sm font-medium" %>
+    <%= f.text_field :name, required: true, maxlength: 100, placeholder: "e.g. Moderators' room",
+          class: "mt-1 w-full rounded border border-stone-300 dark:border-stone-700 px-3 py-2" %>
+    <p class="mt-1 text-xs text-stone-500 dark:text-stone-400">Only shown here.</p>
+  </div>
+
+  <fieldset>
+    <legend class="text-sm font-medium">What cards show</legend>
+    <p class="mt-1 text-sm text-stone-600 dark:text-stone-300">Always the username, flags, country and a link to the registration in Waterhole. You can add:</p>
+    <%= hidden_field_tag "chat_bot[card_fields][]", "", id: nil %>
+    <div class="mt-2 space-y-2">
+      <% ChatBot::CARD_FIELDS.each do |field| %>
+        <label class="flex items-center gap-2 text-sm">
+          <%= check_box_tag "chat_bot[card_fields][]", field, chat_bot.shows?(field), id: "chat_bot_card_fields_#{field}",
+                class: "size-4 rounded accent-stone-900 dark:accent-stone-100 #{focus_ring_classes}" %>
+          <%= card_field_label(field).upcase_first %>
+        </label>
+      <% end %>
+    </div>
+    <p class="mt-3 rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+      These are applicants' personal data. Once posted, they are with everyone in the room, on their devices
+      too. The chat servers pass them on encrypted. While the bot is connected, Waterhole asks the server to delete the messages when it deletes the
+      registration, but it can't make sure that every copy goes.
+    </p>
+  </fieldset>
+
+  <details class="text-sm">
+    <summary class="cursor-pointer font-medium">Tell your applicants: a text for your instance's privacy policy</summary>
+    <p class="mt-2 text-stone-600 dark:text-stone-300">Even without the extras, a bot sends applicants' data to another server. Adapt this to what you chose:</p>
+    <pre class="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded bg-stone-100 dark:bg-stone-800 p-3 text-xs text-stone-800 dark:text-stone-200"><code><%= chat_bot_notice %></code></pre>
+  </details>
+
+  <div class="flex gap-3">
+    <%= f.submit chat_bot.new_record? ? "Continue" : "Save", class: button_classes(:solid, "px-4 py-2 text-sm") %>
+    <%= link_to "Cancel", chat_bots_path, class: button_classes(:outline, "px-4 py-2 text-sm") %>
+  </div>
+<% end %>

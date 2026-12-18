@@ -22,6 +22,8 @@ class RegistrationRequest < ApplicationRecord
   has_many :votes, dependent: :delete_all
   has_many :flags, dependent: :destroy
   has_one  :decision, dependent: :destroy
+  # Kept without the request: they know which messages about it to delete.
+  has_many :chat_cards, dependent: :nullify
 
   enum :status, STATUSES.index_by(&:itself), validate: true
   # Set by RegistrationRequests::Enrichment: ip_relay_private_relay?, ip_relay_tor?
@@ -128,6 +130,9 @@ class RegistrationRequest < ApplicationRecord
   # counts: sign-ups waiting for confirmation are hidden by default and mostly
   # never confirm, so counting them would advertise work that is not there.
   scope :awaiting_review, -> { pending.reviewable }
+
+  # Looked up, or nothing to look up: see #needs_mail_infrastructure_lookup?.
+  scope :mail_infrastructure_known, -> { where.not(email_mx_checked_at: nil).or(where(email_domain: [ nil, "" ])) }
 
   # Free text with optional property:value terms; see RegistrationRequests::Search.
   scope :search, ->(text) { RegistrationRequests::Search.new(text).apply(all) }

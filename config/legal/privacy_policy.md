@@ -83,6 +83,22 @@ track whether a moderator is using the service at the time. Turning notification
 off for a browser deletes its address and keys immediately. The settings stay until
 the moderator's record is deleted or anonymised as above, which deletes them too.
 
+> **Optional — keep the next two paragraphs only if you set `WATERHOLE_CHAT_BOTS`;
+> otherwise delete them together with this note.**
+
+Moderators can link an account on a chat service to decide on applications from
+their team's chat room. We then store that account's identifier until they unlink
+it, the chat bot is removed, or the moderator's record is deleted or anonymised as
+above. To link it, they post a one-time code, valid for at most 15 minutes, which
+their browser keeps in the `_waterhole_session` cookie. While a bot is connected,
+this service reads new messages in its room to find codes and decisions. It stores
+those, with their sender, until it has dealt with them, for at most a day, and no
+other messages. The bot's access tokens and encryption keys are encrypted at rest.
+
+Whether or not they linked an account, a connected bot posts a moderator's name with
+each decision they make on an application it posted. That message stays in the room
+until the application is deleted, also when the moderator's record is deleted before.
+
 ## Cookies
 
 This service sets up to three cookies, all first-party. The first two are needed
@@ -152,6 +168,30 @@ that browser's vendor (Apple, Google, Mozilla or Microsoft), which sees your
 browser's push address and when a message was sent, and so may learn that this
 service sent you one. The message itself is encrypted, and contains only a count
 such as "2 new registrations are waiting": no applicant's data and no instance name.
+
+> **Optional — keep the next three paragraphs only if you set `WATERHOLE_CHAT_BOTS`;
+> otherwise delete them together with this note.**
+
+An instance can connect a chat bot that posts new applications to a chat room of
+its moderators: each applicant's username, the country of their IP address and our
+automated flags, and, if the instance turned it on, the email address, the IP
+address with its network, and the reason for joining. It also posts who approved or
+rejected the application. Of cross-instance signals, only how many there are and
+how serious is posted, such as "other herds: 1 warning", never which signal or which
+instance. Everyone in the room can read the messages, without signing in here.
+
+The messages are end-to-end encrypted. The chat servers of the bot and of the people
+in the room pass them on and store them without being able to read them. They can
+see who is in the room, when someone posts, and reactions, and so that a
+moderator approved or rejected something, but not whose application it was. The
+instance chooses these servers, not we. [If you share a bot with your instances
+(`waterhole:chat:login`), add: Unless it connects an account of its own, the bot's
+server is NAME OF THE HOMESERVER, run by WHO RUNS IT.]
+
+When an application is deleted here, we ask the chat server to delete the messages
+about it. We cannot make sure that it, other servers taking part in the room or the
+people in it keep no copies, and we can no longer ask once the instance has removed
+the bot, shut it out of its account or the room, or stopped using this service.
 
 > **Optional — keep this paragraph only if you set `SENTRY_DSN`; otherwise
 > delete it together with this note.**

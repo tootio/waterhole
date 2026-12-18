@@ -54,9 +54,9 @@ module ApplicationHelper
     end
   end
 
-  # Watchwords, email templates, stats, sync history and your own herd's page all sit
+  # Watchwords, email templates, chat bots, stats, sync history and your own herd's page all sit
   # under "My herd" in the header; every other herd's page is under "Herds".
-  MY_HERD_CONTROLLERS = %w[keyword_rules email_templates stats sync_runs].freeze
+  MY_HERD_CONTROLLERS = %w[keyword_rules email_templates chat_bots chat_logins stats sync_runs].freeze
 
   def my_herd_page?
     return true if controller_name.in?(MY_HERD_CONTROLLERS)
@@ -107,6 +107,19 @@ module ApplicationHelper
       joining with those of applicants to other servers that use it. Those
       servers only learn that there is a match and our server's domain, never your
       details.
+    MARKDOWN
+  end
+
+  # What comes on top once a chat bot is connected. Apart from the above, since
+  # that is up to the owner, and usually decided much later.
+  def chat_bot_notice
+    <<~MARKDOWN
+      Waterhole also posts new applications to a private chat room of our
+      moderators, on the server [YOUR CHAT SERVER]. Such a message contains your
+      username, the country you signed up from and the results of automated checks
+      [, your e-mail address, your IP address and your reason for joining]. While
+      the bot is connected, Waterhole asks the chat server to delete it when it
+      deletes your application.
     MARKDOWN
   end
 

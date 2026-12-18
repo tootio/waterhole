@@ -28,6 +28,7 @@ Mastodon instances that approve their signups by hand: each instance is a herd.
 * **Network details** for the signup IP: country, network (ASN), iCloud Private Relay, and Tor relays.
 * **Translate the reason for joining** with one click, right in your browser: the language gets detected and translated on your device, so the reason never leaves it (in browsers with built-in translation, currently Chrome).
 * **Push notifications** tell you when requests are waiting, if your Waterhole has them enabled. Opt in per browser and choose how often, about which requests and at what time of day. Messages contain only a count, so your browser vendor's push service learns nothing about applicants or your instance.
+* **Chat bots**, if your Waterhole has them enabled: new registrations show up in your team's encrypted Matrix room, and moderators who linked their account approve or reject them there with ✅ or ❌. The owner the instance administrator names in DNS signs the bot in with their browser, or uses the one you share.
 * **Claim a request**, so other moderators see that someone is working on it.
 * Add **notes** to a request or **vote** on it.
 * Power through big queues: **filters, search, sorting by risk**, **keyboard shortcuts** and **bulk actions** help you tackle the next spam wave.
@@ -81,6 +82,32 @@ Moderators can also opt in to push notifications about their queue, if you set t
 `docker compose run --rm web bin/rails waterhole:vapid`. Keep it stable: changing it ends every browser's
 subscription. Add the push paragraphs from the template to your privacy policy first: changing your copy
 asks every moderator to consent again and starts each instance's terms grace period.
+
+Set `WATERHOLE_CHAT_BOTS=true` and `WATERHOLE_CHAT_KEY` to let instances connect a bot that posts their registrations to
+an encrypted Matrix room, where their moderators can decide on them. Only the owner an instance names in its DNS record (`owner=…`) can set one up,
+and it only runs while the owner is a moderator there.
+
+- Print a key with `bin/rails waterhole:chat:key` and **keep it stable**. If you lose it, or the chat
+  process' database, every bot has to be set up anew, and with a new account: the old ones' encryption keys are gone.
+  With another key, the chat process refuses to start until you drop its old database. Then restart Waterhole, which creates a new one,
+  have owners remove their bots, and end a shared one with `bin/rails waterhole:chat:logout`.
+- A process of its own, written in Go ([`chat/`](chat)), talks to the homeservers. Docker Compose runs it as the `chat` container.
+  It has no port, only a unix socket it shares with `web` and `jobs`, and a database of its own (`<DB_NAME>_chat`).
+- Without containers, build it with `go build -C chat -o ../tmp/waterhole-chat .` and keep one `tmp/waterhole-chat` running: from
+  Waterhole's folder, as the same user as Rails, and with the variables from `.env.production` in its environment, since it doesn't
+  read that file. Set `WATERHOLE_CHAT_RAILS_URL` to where it reaches Rails.
+- If you restore an old backup of that database, sign the accounts in again: otherwise the bots reuse encryption keys from back then,
+  and people may not be able to read them.
+- Applicants' data then leaves this server, so add the chat bot paragraphs from the templates to your privacy policy and terms first,
+  with the same consequences as above.
+- Optionally, share one bot account with everyone, so that owners only need to invite it:
+  `bin/rails waterhole:chat:login[example.org]`. Make an account just for that, best on a homeserver you run: others limit how fast an
+  account may post, and this one posts for all instances. If its homeserver signs it out, you get an error report; run the task
+  again. `waterhole:chat:status` shows how it is doing, `waterhole:chat:logout` ends it.
+- Before you turn chat bots off again, sign out all accounts, or they stay signed in at their homeservers:
+  `bin/rails runner 'ChatAccount.find_each { ChatProcess.new.remove_account(it.remote_id); it.destroy! }'`.
+
+With Docker Compose, put `docker compose exec web` in front of these.
 
 - **Outside a container**, Rails reads `.env.production` at boot.
 - **In a container**, the same variables are passed in (see [Deployment](#deployment-via-docker-compose) below).
@@ -184,6 +211,13 @@ bin/rails waterhole:dev:dns                                   # scenarios, and w
 bin/rails 'waterhole:dev:dns[some.example,terms_outdated]'    # or: missing, ambiguous, unreachable, ...
 bin/rails 'waterhole:dev:verify[some.example]'                # apply it now, not at the next hourly check
 bin/rails waterhole:dev:dns_clear                             # back to real DNS
+```
+
+To have new registrations to look at, for example to try out a chat bot, create demo ones. They go through the same
+lookups and flags as synced ones. Mastodon doesn't know them, so approving or rejecting one fails at the Mastodon step.
+
+```bash
+bin/rails 'waterhole:dev:registrations[alpha.example,3]'      # without a domain: the instance of the newest chat bot
 ```
 
 ## Security

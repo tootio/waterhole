@@ -1,0 +1,40 @@
+<%# Always a full page load, for this page's Content-Security-Policy: see sessions/new. %>
+<% content_for :head, tag.meta(name: "turbo-visit-control", content: "reload") %>
+<% content_for :page_title, "Sign in a chat bot" %>
+<%= render "shared/my_herd_tabs" %>
+
+<div class="max-w-2xl">
+  <h1 class="mb-4 text-2xl font-semibold tracking-tight"><%= @account ? "Sign in #{@account.name} again" : "Sign in the bot's account" %></h1>
+
+  <%# Not Turbo: the response is a redirect to another site, which Turbo's fetch cannot follow. %>
+  <%= form_with url: chat_login_path, method: :post, data: { turbo: false },
+        class: "space-y-4 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5" do |f| %>
+    <% if @account %>
+      <%= f.hidden_field :account, value: @account.id %>
+      <p class="text-sm text-stone-600 dark:text-stone-300">
+        You'll continue at <strong><%= @account.operator %></strong>. Sign in there as <strong><%= @account.name %></strong>, the bot's account,
+        not as yourself. The bot then goes on in the room it is in.
+      </p>
+    <% else %>
+      <p class="text-sm text-stone-600 dark:text-stone-300">
+        Use a Matrix account <strong>made only for the bot</strong>, not your own. Waterhole acts with it and reads along in the rooms it is in.
+        An account you already use in an app like Element won't work, because a bot has encryption keys of its own.
+      </p>
+      <div>
+        <%= f.label :server, "Homeserver", class: "block text-sm font-medium" %>
+        <%= f.text_field :server, value: @server, required: true, maxlength: 255, placeholder: "example.org",
+              autocapitalize: "none", autocorrect: "off", spellcheck: false, autocomplete: "off",
+              class: "mt-1 w-full rounded border border-stone-300 dark:border-stone-700 px-3 py-2" %>
+        <p class="mt-1 text-xs text-stone-500 dark:text-stone-400">
+          What follows the colon in @bot:example.org. You'll sign in there and come back. If your browser is already signed in
+          with your own account, choose to use another one.
+        </p>
+      </div>
+    <% end %>
+
+    <div class="flex gap-3">
+      <%= f.submit "Continue", class: button_classes(:solid, "px-4 py-2 text-sm") %>
+      <%= link_to "Cancel", chat_bots_path, class: button_classes(:outline, "px-4 py-2 text-sm") %>
+    </div>
+  <% end %>
+</div>

@@ -129,47 +129,14 @@ class SyncInstanceJob < ApplicationJob
   end
 
   def upsert(payload)
-    attributes = RegistrationRequests::Mapper.call(payload)
-
     # Purged here, by a moderator or after retention: never import it again,
     # even while Mastodon still lists the account as pending.
-    return if purged_ids.include?(attributes[:mastodon_account_id])
+    return if purged_ids.include?(payload["id"].to_s)
 
-    record = instance.registration_requests
-      .find_or_initialize_by(mastodon_account_id: attributes[:mastodon_account_id])
-    created = record.new_record?
-
-    record.assign_attributes(attributes)
-    # Before the changed? check below, or an enrichment-only change would not
-    # recompute the datacenter_asn flag.
-    RegistrationRequests::Enrichment.apply(record)
-    # A row that reappears in the pending list is pending again, whatever we
-    # last believed.
-    record.status = "pending" if record.resolved_upstream?
-    changed = record.changed?
-    # Skipped when nothing changed: a no-op save still runs the commit
-    # callbacks, i.e. a refresh broadcast per pending row on every run.
-    record.save! if changed
-
-    # Deliberately find_or_initialize + save! rather than upsert_all: model
-    # callbacks and flag recomputation depend on it, and at this volume the extra
-    # writes are irrelevant. If this ever moves to upsert_all, flags and
-    # broadcasts must be re-driven explicitly.
-    # The other side of cross-instance matches is refreshed by the model
-    # itself (RegistrationRequest#refresh_cross_instance_counterparts), so it
-    # also happens for decisions and departures, not only here.
-    record.recompute_flags! if created || changed
-
-    # After the save: the job needs the row. It flags the request itself once it
-    # has an answer.
-    if record.needs_mail_infrastructure_lookup? && !MailInfrastructure::Lookup.recently_failed?(record.email_domain)
-      LookupMailInfrastructureJob.perform_later(record)
+    case RegistrationRequests::Import.call(instance, payload)
+    when :created then run.increment!(:records_created)
+    when :updated then run.increment!(:records_updated)
     end
-
-    run.increment!(:records_created) if created
-    run.increment!(:records_updated) if changed && !created
-  rescue ActiveRecord::RecordNotUnique
-    retry
   end
 
   # Rows we still think are pending but which no longer appear upstream. Don't

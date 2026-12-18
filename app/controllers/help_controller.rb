@@ -30,6 +30,9 @@ class HelpController < ApplicationController
   def push
   end
 
+  def chat_bots
+  end
+
   def flag
     @flag = Flag.where(registration_request: registration_requests_scope).find(params[:id])
   end

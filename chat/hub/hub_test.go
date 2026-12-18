@@ -484,7 +484,7 @@ func TestOnlyWhatIsMeantForABotIsKept(t *testing.T) {
 	happens(service.Text, card, "approve", false) // forged
 	happens(service.Text, "", "link 1-ABC", false)
 	happens(service.Reaction, "$other", "✅", true)
-	happens(service.Reaction, card, "👍", true)
+	happens(service.Reaction, "$other", "👍", true)
 	if got := w.texts(w.hub.Events(t.Context(), one, 0)); got != "" {
 		t.Fatal(got)
 	}
@@ -492,7 +492,9 @@ func TestOnlyWhatIsMeantForABotIsKept(t *testing.T) {
 	happens(service.Reaction, card, "✅️", true)
 	happens(service.Text, card, "Reject", true)
 	happens(service.Text, "", "link 1-ABC", true)
-	if got := w.texts(w.hub.Events(t.Context(), one, 0)); got != "✅, Reject, link 1-ABC" {
+	happens(service.Reaction, card, "👍🏽", true)
+	happens(service.Reaction, card, "👎️", true)
+	if got := w.texts(w.hub.Events(t.Context(), one, 0)); got != "✅, Reject, link 1-ABC, 👍, 👎" {
 		t.Error(got)
 	}
 	// Another instance's bot in the same room gets codes, but not what was said to
@@ -505,6 +507,38 @@ func TestOnlyWhatIsMeantForABotIsKept(t *testing.T) {
 	}
 	if !w.told(hub.News{Channel: one}) || w.told(hub.News{Channel: elsewhere}) {
 		t.Error("Rails should hear of the right one")
+	}
+}
+
+// The bot says it didn't understand, but nothing of what was said is kept.
+func TestWhatTheBotDoesNotUnderstandIsKeptWithoutItsText(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	channel := w.connect(account.ID, "!room")
+	card, err := w.hub.Send(t.Context(), channel, "card-1", service.Message{Text: "card"})
+	w.ok(err)
+
+	n := 0
+	happens := func(kind, target, replyTo, text string, protected bool) {
+		n++
+		session.Listener.Happened(t.Context(), service.Event{ID: fmt.Sprintf("$%d", n), Room: "!room", Sender: "@me",
+			Kind: kind, Target: target, ReplyTo: replyTo, Text: text, Protected: protected})
+	}
+	happens(service.Text, card, "", "Looks like spam to me", true)       // talking in its thread
+	happens(service.Text, card, "$colleague", "Agreed, it's spam", true) // answering someone else there
+	happens(service.Text, card, card, "maybe later", false)              // forged
+	happens(service.Reaction, "", "", "👍", true)
+	happens(service.Text, card, card, "maybe later", true)
+	happens(service.Reaction, card, "", "🎉", true)
+
+	list, _, err := w.hub.Events(t.Context(), channel, 0)
+	w.ok(err)
+	got := []string{}
+	for _, e := range list {
+		got = append(got, e.ID+" "+e.Kind+" "+e.Target+" "+e.Text)
+	}
+	if want := "$5 unclear " + card + " |$6 unclear " + card + " "; strings.Join(got, "|") != want {
+		t.Errorf("got %q, want %q", strings.Join(got, "|"), want)
 	}
 }
 

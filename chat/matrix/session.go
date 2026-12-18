@@ -518,6 +518,9 @@ func (s *syncer) happened(ctx context.Context, e *event.Event) {
 		if target = content.RelatesTo.GetThreadParent(); target == "" {
 			target = content.RelatesTo.GetReplyTo()
 		}
+		if reply := content.RelatesTo.GetNonFallbackReplyTo(); valid(string(reply), "$") {
+			out.ReplyTo = string(reply)
+		}
 	default:
 		return
 	}

@@ -256,7 +256,7 @@ func TestTalkingInAnEncryptedRoom(t *testing.T) {
 		t.Fatal("Alice sent no keys")
 	}
 	f.syncs <- map[string]any{"next_batch": "3", "to_device": timeline(keys...)}
-	if got := f.heard.next(t); got != "text "+alice+" $card-1 approve protected=true" {
+	if got := f.heard.next(t); got != "text "+alice+" $card-1 approve protected=true reply=$card-1" {
 		t.Error(got)
 	}
 }
@@ -286,15 +286,24 @@ func TestWhatIsHeard(t *testing.T) {
 	edit["content"].(map[string]any)["m.relates_to"] = map[string]any{"rel_type": "m.replace", "event_id": "$1"}
 	thread := text("$t", alice, "reject")
 	thread["content"].(map[string]any)["m.relates_to"] = map[string]any{"rel_type": "m.thread", "event_id": "$card", "m.in_reply_to": map[string]any{"event_id": "$latest"}}
+	// Clients mark a thread's messages as answers to its latest one, so that older
+	// clients show them in context. Those aren't answers.
+	inThread := text("$th", alice, "spam, I think")
+	inThread["content"].(map[string]any)["m.relates_to"] = map[string]any{"rel_type": "m.thread", "event_id": "$card",
+		"is_falling_back": true, "m.in_reply_to": map[string]any{"event_id": "$latest"}}
+	reply := text("$re", alice, "> <@bot> card\n\nlater")
+	reply["content"].(map[string]any)["m.relates_to"] = map[string]any{"m.in_reply_to": map[string]any{"event_id": "$card"}}
 	// From before we were down for days.
 	late := text("$late", alice, "approve")
 	late["origin_server_ts"] = time.Now().Add(-25 * time.Hour).UnixMilli()
 	f.syncs <- saying("2", false, text("$own", bot, "mine"), late, edit, map[string]any{"type": "m.room.message", "event_id": "$bad", "sender": alice, "content": map[string]any{"body": 1}},
-		text("$1", alice, "> <@bot> card\n> more\n\nlink 1-ABC"), reaction, thread)
+		text("$1", alice, "> <@bot> card\n> more\n\nlink 1-ABC"), reaction, thread, inThread, reply)
 	for _, want := range []string{
 		"text " + alice + "  link 1-ABC protected=false",
 		"reaction " + alice + " $card ✅ protected=true",
-		"text " + alice + " $card reject protected=false",
+		"text " + alice + " $card reject protected=false reply=$latest",
+		"text " + alice + " $card spam, I think protected=false",
+		"text " + alice + " $card later protected=false reply=$card",
 	} {
 		if got := f.heard.next(t); got != want {
 			t.Errorf("got %q, want %q", got, want)

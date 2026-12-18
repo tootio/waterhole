@@ -150,6 +150,9 @@ type Listener interface {
 const (
 	Reaction = "reaction"
 	Text     = "text"
+	// Meant for the bot, but not something it knows. Kept without its text: only
+	// that it happened is passed on, so that the bot can say it didn't understand.
+	Unclear = "unclear"
 )
 
 type Event struct {
@@ -159,7 +162,11 @@ type Event struct {
 	Kind   string
 	// What it refers to, if anything.
 	Target string
-	Text   string
+	// The message it answers, if it was written as an answer: in a thread, Target
+	// is where the thread starts, and saying something there is not yet speaking
+	// to the bot.
+	ReplyTo string
+	Text    string
 	// Whether it arrived as protected as the service can.
 	Protected bool
 }

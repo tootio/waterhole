@@ -16,10 +16,11 @@ var (
 	decision       = regexp.MustCompile(`(?i)^(approve|accept|reject)$`)
 )
 
-var reactions = map[string]bool{"✅": true, "❌": true}
+var reactions = map[string]bool{"✅": true, "❌": true, "👍": true, "👎": true}
 
-// Reactions come with or without it.
-const variationSelector = "️"
+// Reactions come with or without a variation selector, and thumbs in any skin
+// tone.
+var decoration = regexp.MustCompile(`[\x{FE0F}\x{1F3FB}-\x{1F3FF}]`)
 
 type command int
 
@@ -28,16 +29,21 @@ const (
 	connects
 	links
 	decides
+	// Aimed at one of the bot's messages, but not a command.
+	unclear
 )
 
 // parse tidies up the event's text, too.
 func parse(event *service.Event) command {
 	if event.Kind == service.Reaction {
-		event.Text = strings.ReplaceAll(event.Text, variationSelector, "")
-		if event.Target != "" && reactions[event.Text] {
+		event.Text = decoration.ReplaceAllString(event.Text, "")
+		switch {
+		case event.Target == "":
+			return nothing
+		case reactions[event.Text]:
 			return decides
 		}
-		return nothing
+		return unclear
 	}
 	event.Text = strings.TrimSpace(event.Text)
 	switch {
@@ -50,6 +56,8 @@ func parse(event *service.Event) command {
 		return links
 	case event.Target != "" && decision.MatchString(event.Text):
 		return decides
+	case event.ReplyTo != "":
+		return unclear
 	}
 	return nothing
 }

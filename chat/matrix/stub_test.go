@@ -270,7 +270,11 @@ func (l heard) Invited(_ context.Context, room string) { l <- "invited " + room 
 func (l heard) Joined(_ context.Context, room string)  { l <- "joined " + room }
 func (l heard) Left(_ context.Context, room string)    { l <- "left " + room }
 func (l heard) Happened(_ context.Context, e service.Event) {
-	l <- strings.TrimSpace(fmt.Sprintf("%s %s %s %s protected=%v", e.Kind, e.Sender, e.Target, e.Text, e.Protected))
+	line := strings.TrimSpace(fmt.Sprintf("%s %s %s %s protected=%v", e.Kind, e.Sender, e.Target, e.Text, e.Protected))
+	if e.ReplyTo != "" {
+		line += " reply=" + e.ReplyTo
+	}
+	l <- line
 }
 
 func (l heard) next(t *testing.T) string {

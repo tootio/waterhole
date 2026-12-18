@@ -292,14 +292,15 @@ func TestAgainstARealHomeserver(t *testing.T) {
 	if _, err := alice.SendReaction(t.Context(), secure, id.EventID(first), "✅"); err != nil {
 		t.Fatal(err)
 	}
+	// Said to the bot, but not something it knows: only that it happened arrives.
 	bob.says(c, secure, "what do you think?", id.EventID(first))
 	bob.says(c, secure, "reject", id.EventID(first))
 	var heard events
 	c.eventually("both decisions arrive", func() bool {
 		c.must("GET", one+"/events?after=0", nil, &heard)
-		return len(heard.Events) >= 2
+		return len(heard.Events) >= 3
 	})
-	if e := heard.Events; len(e) != 2 || e[0].Kind+e[0].Text+e[1].Text != "reaction✅reject" {
+	if e := heard.Events; len(e) != 3 || e[0].Kind+e[0].Text+"|"+e[1].Kind+e[1].Text+"|"+e[2].Text != "reaction✅|unclear|reject" {
 		t.Errorf("%+v", heard)
 	}
 	var other events

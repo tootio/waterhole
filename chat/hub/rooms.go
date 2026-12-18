@@ -326,6 +326,15 @@ func (l listener) Happened(ctx context.Context, event service.Event) {
 	case decides:
 		channels, e := h.store.ChannelsOf(ctx, l.account, event.Room, event.Target)
 		err = errors.Join(e, h.record(ctx, l.account, channels, event))
+	case unclear:
+		// Only if it was the bot that was answered, not someone else in its thread.
+		answered := event.Target
+		if event.Kind == service.Text {
+			answered = event.ReplyTo
+		}
+		event.Kind, event.Text = service.Unclear, ""
+		channels, e := h.store.ChannelsOf(ctx, l.account, event.Room, answered)
+		err = errors.Join(e, h.record(ctx, l.account, channels, event))
 	}
 	l.report("keep an event", err)
 }

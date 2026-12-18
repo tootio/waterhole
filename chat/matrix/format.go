@@ -10,7 +10,7 @@ import (
 	"github.com/tootio/waterhole/chat/service"
 )
 
-const hint = "React with ✅ to approve or ❌ to reject, or reply with approve or reject."
+const hint = "React with ✅ or 👍 to approve, ❌ or 👎 to reject, or reply with approve or reject."
 
 func format(message service.Message) *event.MessageEventContent {
 	// Mentions says who is pinged, and that nobody else is: an applicant named @room

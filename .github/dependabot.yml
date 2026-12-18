@@ -5,6 +5,13 @@ updates:
   schedule:
     interval: weekly
   open-pull-requests-limit: 10
+# Read mautrix-go's changelog before merging its updates: it changes its API about
+# once a month.
+- package-ecosystem: gomod
+  directory: "/chat"
+  schedule:
+    interval: weekly
+  open-pull-requests-limit: 10
 - package-ecosystem: github-actions
   directory: "/"
   schedule:

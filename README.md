@@ -121,9 +121,10 @@ mkdir legal && cp config/legal/*.md legal/   # then make them yours
 docker compose up -d
 ```
 
-It runs three containers:
+It runs four containers:
 * application server (Puma under Thruster)
 * job worker (Solid Queue)
+* chat process, which just sleeps unless you turn on chat bots
 * PostgreSQL
 
 You need to bring your own TLS-terminating reverse proxy (nginx, Caddy, …).
@@ -134,7 +135,7 @@ including the websocket for live updates.
 
 To get a new release, run 
 ```shell
-docker compose pull && docker compose stop jobs web && docker compose up -d
+docker compose pull && docker compose stop chat jobs web && docker compose up -d
 ```
 Migrations are run automatically.
 

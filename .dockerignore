@@ -53,4 +53,7 @@
 /design/
 /doc/
 /mise*.toml
+/chat/**/*_test.go
+/chat/store/storetest/
+/chat/service/fake/
 /docker-compose.yml

@@ -111,6 +111,49 @@ jobs:
           PGPASSWORD: postgres
         run: bin/rails db:test:prepare test
 
+  test_chat:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd="pg_isready -U postgres" --health-interval=10s --health-timeout=5s --health-retries=3
+
+    defaults:
+      run:
+        working-directory: chat
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: chat/go.mod
+          cache-dependency-path: chat/go.sum
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: Check for mistakes
+        run: go vet ./...
+
+      - name: Run tests
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: go test -race ./...
+
+      - name: Scan for known security vulnerabilities in modules used
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   test_system:
     runs-on: ubuntu-latest
 

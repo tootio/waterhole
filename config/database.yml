@@ -26,6 +26,12 @@ development:
     <<: *primary_development
     database: waterhole_development_cable
     migrations_paths: db/cable_migrate
+  # Only created here. What is in it is up to the chat process (chat/store).
+  chat:
+    <<: *primary_development
+    database: waterhole_development_chat
+    migrations_paths: db/chat_migrate
+    schema_dump: false
 
 # Warning: The database defined as "test" will be erased and
 # re-generated from your development database when you run "rake".
@@ -53,7 +59,10 @@ test:
 # Each Solid database can live on its own server: CACHE_DB_HOST, QUEUE_DB_USER,
 # CABLE_DB_PASS and so on (Mastodon's REPLICA_DB_* pattern). Anything unset or
 # blank falls back to the primary's value, except the name, which falls back to
-# <DB_NAME>_cache, _queue or _cable so two roles never share one database.
+# <DB_NAME>_cache, _queue, _cable or _chat so two roles never share one database.
+#
+# The chat process's database is only created with chat bots turned on: where the
+# database user may not create any, that would stop an upgrade for nothing.
 #
 # Values are emitted with to_json -- a valid quoted YAML scalar -- so a password
 # containing "#" or ": " cannot break the file.
@@ -66,7 +75,7 @@ test:
     "PASS" => ENV["DB_PASS"].presence
   }
 
-  # role is nil for the primary, or "CACHE", "QUEUE", "CABLE".
+  # role is nil for the primary, or "CACHE", "QUEUE", "CABLE", "CHAT".
   db_setting = lambda do |role, key|
     value = ENV["#{role}_DB_#{key}"].presence if role
     value ||= role && key == "NAME" ? "#{primary_db["NAME"]}_#{role.downcase}" : primary_db[key]
@@ -74,7 +83,9 @@ test:
   end
 %>
 production:
-<% [ [ "primary", nil ], [ "cache", "CACHE" ], [ "queue", "QUEUE" ], [ "cable", "CABLE" ] ].each do |name, role| %>
+<% roles = [ [ "primary", nil ], [ "cache", "CACHE" ], [ "queue", "QUEUE" ], [ "cable", "CABLE" ] ]
+   roles << [ "chat", "CHAT" ] if ActiveModel::Type::Boolean.new.cast(ENV["WATERHOLE_CHAT_BOTS"])
+   roles.each do |name, role| %>
   <%= name %>:
     <<: *default
     host: <%= db_setting.(role, "HOST") %>
@@ -84,5 +95,8 @@ production:
     password: <%= db_setting.(role, "PASS") %>
 <% if role %>
     migrations_paths: db/<%= name %>_migrate
+<% end %>
+<% if name == "chat" %>
+    schema_dump: false
 <% end %>
 <% end %>

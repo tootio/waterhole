@@ -31,6 +31,19 @@ namespace :waterhole do
     ENV
   end
 
+  namespace :chat do
+    # Apart from :secrets for the same reason as :vapid.
+    desc "Print a freshly generated key for the chat process"
+    task :key do
+      require "securerandom"
+
+      puts <<~ENV
+        # Generated #{Time.now.utc.iso8601}. Keep it stable: without it, chat bots have to be set up anew.
+        WATERHOLE_CHAT_KEY=#{SecureRandom.hex(32)}
+      ENV
+    end
+  end
+
   # A stored request's match keys are only recomputed when their source changes,
   # so after EmailCanonicalizer's or ReasonFingerprint's rules change -- or
   # WATERHOLE_SHARING_HMAC_KEY, which keys both -- existing rows keep old keys

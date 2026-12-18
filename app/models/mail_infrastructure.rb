@@ -78,8 +78,11 @@ module MailInfrastructure
     #
     # EmailOnDeck has done both. Its older domains share named MX hosts (brushemail.com
     # and the rest, attributed to it by bdea.cc); each newer one gets a made-up MX
-    # host of its own, nearly all of them on one address. In November 2026 none of
-    # its new domains were on the blocklist.
+    # host of its own, most of them on one address, and since December 2026 some on
+    # an address of their own (rvseice.com), which no list of addresses will ever
+    # have. The curated blocklist is weeks behind on these; the generated one that
+    # DomainLists::DisposableEmailDomains also reads has them within a day, and is
+    # what catches them. The addresses here cover the day in between.
     #
     # The addresses, in order: TinyHost; Mail.tm; DropMail; TMaily; EmailOnDeck, its
     # shared one first. Services move and addresses get reused, so these want
@@ -93,7 +96,7 @@ module MailInfrastructure
               49.12.18.190 2a01:4f8:c011:4d4::1
               78.47.124.133 94.130.108.80 2a01:4f8:c0c:944::1 2a01:4f8:c0c:944::6
               159.195.145.63
-              138.197.239.249 107.170.232.119 107.170.249.236 162.243.140.207 159.65.162.243]),
+              138.197.239.249 107.170.232.119 107.170.249.236 162.243.140.207 159.65.162.243 192.241.226.97]),
     # A warning rather than critical: mostly programs, but also people forwarding
     # their own domain to a personal mailbox through a Lambda. MX can't tell which.
     Provider.new(key: "amazon_ses_inbound", severity: :warning,

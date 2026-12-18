@@ -74,8 +74,8 @@ en:
     disposable_mail:
       label: "Disposable mail"
       help: "The address belongs to a disposable mail service, recognised by its mail
-        servers, their addresses, or a domain seen to be one of its own. The public list behind the
-        Disposable email flag doesn't have this domain yet: such services add new
+        servers, their addresses, or a domain seen to be one of its own. The public lists behind the
+        Disposable email flag don't have this domain yet: such services add new
         domains all the time."
     amazon_ses_inbound:
       label: "Amazon SES inbound"

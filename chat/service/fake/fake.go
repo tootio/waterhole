@@ -157,8 +157,8 @@ func (s *Session) Send(_ context.Context, room, key string, message service.Mess
 	return s.send("send %s %s %s", room, key, message.Text)
 }
 
-func (s *Session) Edit(_ context.Context, room, key, messageID, text string) (string, error) {
-	return s.send("edit %s %s %s", room, messageID, text)
+func (s *Session) Edit(_ context.Context, room, key, messageID string, message service.Message) (string, error) {
+	return s.send("edit %s %s %s", room, messageID, strings.TrimSpace(message.Text+" "+message.URL))
 }
 
 func (s *Session) send(format string, args ...any) (string, error) {

@@ -256,14 +256,14 @@ func (a *api) send(r *request) (any, error) {
 
 // The message's id is in the body: services have them with slashes and more.
 func (a *api) edit(r *request) (any, error) {
-	var in struct{ Key, ID, Text string }
+	var in struct{ Key, ID, Text, URL string }
 	id := r.id()
 	if !r.read(&in) {
 		return nil, nil
 	} else if in.Key == "" || in.ID == "" || in.Text == "" {
 		return nil, errBadRequest
 	}
-	sent, err := a.hub.Edit(r.Context(), id, in.Key, in.ID, in.Text)
+	sent, err := a.hub.Edit(r.Context(), id, in.Key, in.ID, service.Message{Text: in.Text, URL: in.URL})
 	return object{"id": sent}, err
 }
 

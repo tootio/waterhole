@@ -195,6 +195,49 @@ func TestTheBotVouchesForItselfOnce(t *testing.T) {
 	}
 }
 
+func TestTheBotHasAPicture(t *testing.T) {
+	const mammoth, own = "mxc://example.org/mammoth", "mxc://example.org/own"
+	for name, test := range map[string]struct {
+		before, after string
+		fixed         bool
+		status        int
+		uploads       int
+	}{
+		"none yet":       {after: mammoth, uploads: 1},
+		"has its own":    {before: own, after: own},
+		"not allowed":    {fixed: true},
+		"refused anyway": {status: 403, uploads: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setUp(t)
+			f.avatar, f.fixed = test.before, test.fixed
+			if test.status != 0 {
+				f.status["PUT /avatar_url"] = test.status
+			}
+			s := f.signIn()
+			f.ok(s.Prepare(t.Context()))
+			// As often as the hub has to start it again.
+			for _, next := range []string{"1", "2"} {
+				stop := f.run(s)
+				// It goes to work either way.
+				f.syncs <- entering(next)
+				if got := f.heard.next(t); got != "joined "+room {
+					t.Fatal(got)
+				}
+				stop()
+			}
+			f.with(func() {
+				if f.avatar != test.after {
+					t.Errorf("got %q", f.avatar)
+				}
+			})
+			if got := f.asked("media/v3/upload"); got != test.uploads {
+				t.Errorf("uploaded %d times", got)
+			}
+		})
+	}
+}
+
 func TestNewTokensAreSavedBeforeTheyAreUsed(t *testing.T) {
 	f := setUp(t)
 	f.lifetime = 1 // due at once
@@ -446,8 +489,22 @@ func TestFormat(t *testing.T) {
 	if reply.MsgType != event.MsgNotice || reply.Body != alice+": Done." || reply.Mentions.UserIDs[0] != alice || reply.RelatesTo.GetThreadParent() != "$card" {
 		t.Errorf("%+v", reply)
 	}
-	if plain := format(service.Message{Text: "Many", URL: "https://x"}); plain.Body != "Many https://x" {
-		t.Error(plain.Body)
+	if plain := format(service.Message{Text: "Many", URL: "https://x"}); plain.Body != "Many https://x" || plain.FormattedBody != `Many<br><a href="https://x">Open in Waterhole</a>` {
+		t.Errorf("%+v", plain)
+	}
+	if plain := format(service.Message{Text: "Many"}); plain.Body != "Many" || plain.FormattedBody != "" {
+		t.Errorf("%+v", plain)
+	}
+}
+
+func TestFormatEdit(t *testing.T) {
+	const text, url = "✅ @someone_with_a_long_name@social.example was approved directly in Mastodon.", "https://waterhole.example/requests/1234"
+	edit := formatEdit("$card", service.Message{Text: text, URL: url})
+	if edit.RelatesTo.GetReplaceID() != "$card" || edit.NewContent.Body != text+" "+url || !strings.Contains(edit.NewContent.FormattedBody, `href="`+url+`"`) {
+		t.Errorf("%+v", edit)
+	}
+	if want := "* " + text + " " + url; edit.Body != want {
+		t.Errorf("got %q", edit.Body)
 	}
 }
 

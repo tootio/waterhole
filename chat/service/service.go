@@ -105,7 +105,8 @@ type Session interface {
 
 	// Send returns the message's id. The same key twice posts once.
 	Send(ctx context.Context, room, key string, message Message) (string, error)
-	Edit(ctx context.Context, room, key, messageID, text string) (string, error)
+	// Edit replaces a message with a text, with or without a link.
+	Edit(ctx context.Context, room, key, messageID string, message Message) (string, error)
 	Remove(ctx context.Context, room, key, messageID string) error
 }
 

@@ -570,9 +570,9 @@ func TestTheSameKeyPostsOnce(t *testing.T) {
 	if first != again || first == other {
 		t.Error(first, again, other)
 	}
-	edit, err := w.hub.Edit(t.Context(), one, "close-1", first, "done")
+	edit, err := w.hub.Edit(t.Context(), one, "close-1", first, service.Message{Text: "done", URL: "https://x"})
 	w.ok(err)
-	if edit == first || !session.Has("edit !room message-1 done") {
+	if edit == first || !session.Has("edit !room message-1 done https://x") {
 		t.Error(edit, session.Log)
 	}
 	w.ok(w.hub.Remove(t.Context(), one, "remove-1", first))

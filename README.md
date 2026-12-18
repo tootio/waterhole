@@ -254,7 +254,8 @@ upstream repository by default; set `WATERHOLE_SOURCE_URL` to your fork.
 
 ### Third-party material
 
-- `public/icon.svg` and `public/icon.png` are the mammoth from
+- `public/icon.svg`, `public/icon.png` and `chat/matrix/avatar.png`, the chat
+  bots' picture, are the mammoth from
   [Noto Emoji](https://github.com/googlefonts/noto-emoji), Copyright 2013
   Google Inc., under the Apache License 2.0
   ([vendor/licenses/Apache-2.0.txt](vendor/licenses/Apache-2.0.txt)).

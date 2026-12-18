@@ -325,9 +325,14 @@ func TestAgainstARealHomeserver(t *testing.T) {
 	if e := bob.reads(c, "Done."); e.Content.AsMessage().RelatesTo.GetThreadParent() != id.EventID(first) {
 		t.Error("should be in the card's thread")
 	}
-	c.must("PUT", one+"/messages", map[string]any{"key": "close-1", "id": first, "text": "Approved."}, &card)
+	c.must("PUT", one+"/messages", map[string]any{"key": "close-1", "id": first, "text": "Approved.", "url": "https://x"}, &card)
 	if e := bob.reads(c, "Approved."); e.Content.AsMessage().RelatesTo.GetReplaceID() != id.EventID(first) {
 		t.Error("should replace the card")
+	} else if !strings.Contains(e.Content.AsMessage().NewContent.FormattedBody, `href="https://x"`) {
+		t.Error("should still link to the registration")
+	}
+	if avatar, err := bob.GetAvatarURL(t.Context(), bot); err != nil || avatar.IsEmpty() {
+		t.Error("should have a picture", err)
 	}
 	c.must("DELETE", one+"/messages", map[string]any{"key": "remove-1", "id": first}, nil)
 	c.eventually("the card is gone", func() bool {

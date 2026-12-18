@@ -213,6 +213,13 @@ bin/rails 'waterhole:dev:verify[some.example]'                # apply it now, no
 bin/rails waterhole:dev:dns_clear                             # back to real DNS
 ```
 
+To have new registrations to look at, for example to try out a chat bot, create demo ones. They go through the same
+lookups and flags as synced ones. Mastodon doesn't know them, so approving or rejecting one fails at the Mastodon step.
+
+```bash
+bin/rails 'waterhole:dev:registrations[alpha.example,3]'      # without a domain: the instance of the newest chat bot
+```
+
 ## Security
 
 Found a security issue? Please tell us privately rather than in a public issue:

@@ -27,7 +27,7 @@ x-waterhole: &waterhole
     # host. Changing them changes the terms digest instances accept via DNS.
     - ./legal:/rails/storage/legal:ro
     # How the web and jobs containers talk to the chat container.
-    - sockets:/rails/tmp/sockets
+    - sockets:/rails/tmp/chat
   networks:
     - external
     - internal

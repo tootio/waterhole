@@ -22,6 +22,7 @@ for file in .env.development.local .env.development; do
 done
 export RAILS_ENV="${RAILS_ENV:-development}" WATERHOLE_HOST="${WATERHOLE_HOST:-localhost:3000}"
 
-mkdir -p tmp/sockets
+# Not tmp/sockets: bin/rails tmp:clear empties that, also while this runs.
+mkdir -p tmp/chat
 go build -C chat -o ../tmp/waterhole-chat . || without_bots "The chat process can't be built"
 exec tmp/waterhole-chat

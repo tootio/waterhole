@@ -93,7 +93,7 @@ COPY --from=chat /waterhole-chat /rails/bin/waterhole-chat
 
 # Where the app and the chat process meet. It has to exist for a volume there to
 # belong to the app's user.
-RUN mkdir -p /rails/tmp/sockets
+RUN mkdir -p /rails/tmp/chat
 
 # The release tag, set by the release workflow; error reports carry it as their
 # release. Empty for local builds.

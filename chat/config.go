@@ -27,7 +27,7 @@ type config struct {
 func readConfig(env func(string) string) (config, error) {
 	c := config{
 		local:  env("RAILS_ENV") == "development" || env("RAILS_ENV") == "test",
-		socket: cmp.Or(env("WATERHOLE_CHAT_SOCKET"), "tmp/sockets/chat.sock"),
+		socket: cmp.Or(env("WATERHOLE_CHAT_SOCKET"), "tmp/chat/chat.sock"),
 	}
 	// Exactly as ActiveModel::Type::Boolean has it, for which "False" is true: Rails
 	// must not show bots that this doesn't run.

@@ -89,6 +89,7 @@ class MailInfrastructureTest < ActiveSupport::TestCase
     assert_equal [ "disposable_mail", "ip" ], [ found.provider.key, found.via ]
 
     assert_equal "138.197.239.249", match("lisost.com", %w[route.lisost.com], %w[138.197.239.249]).matched
+    assert_equal "192.241.226.97", match("rvseice.com", %w[web.rvseice.com], %w[192.241.226.97]).matched
   end
 
   def match(domain, hosts, addresses) = MailInfrastructure.classify(domain:, hosts:, addresses:).sole

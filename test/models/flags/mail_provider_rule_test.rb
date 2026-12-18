@@ -105,7 +105,7 @@ class Flags::MailProviderRuleTest < ActiveSupport::TestCase
   test "an address match gives no second flag when the blocklist already said so" do
     Dir.mktmpdir do |dir|
       DomainLists::DisposableEmailDomains.stub_directory(dir) do
-        DomainLists::DisposableEmailDomains.path.write("example.org\n")
+        DomainLists::DisposableEmailDomains::CURATED.path.write("example.org\n")
         @request.update!(email: "someone@example.org", email_mx_addresses: %w[78.47.124.133], email_mx_checked_at: Time.current)
         @request.recompute_flags!
       end
@@ -117,7 +117,7 @@ class Flags::MailProviderRuleTest < ActiveSupport::TestCase
   test "disposable mail gives no second flag when the blocklist already said so" do
     Dir.mktmpdir do |dir|
       DomainLists::DisposableEmailDomains.stub_directory(dir) do
-        File.write(DomainLists::DisposableEmailDomains.path, "example.org\n")
+        File.write(DomainLists::DisposableEmailDomains::CURATED.path, "example.org\n")
 
         observe(%w[tinyhost.shop], email: "someone@example.org")
       end

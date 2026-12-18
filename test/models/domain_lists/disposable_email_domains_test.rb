@@ -2,8 +2,8 @@ require "test_helper"
 
 class DomainLists::DisposableEmailDomainsTest < ActiveSupport::TestCase
   test "the vendored copy stands in until a list is downloaded" do
-    refute DomainLists::DisposableEmailDomains.installed?
-    assert_equal DomainLists::DisposableEmailDomains::VENDORED_PATH, DomainLists::DisposableEmailDomains.source_path
+    refute DomainLists::DisposableEmailDomains::SOURCES.any?(&:installed?)
+    assert_equal [ DomainLists::DisposableEmailDomains::VENDORED_PATH ], DomainLists::DisposableEmailDomains.files
     assert DomainLists::DisposableEmailDomains.listed?("mailinator.com")
   end
 
@@ -21,7 +21,7 @@ class DomainLists::DisposableEmailDomainsTest < ActiveSupport::TestCase
   test "the walk stops at the registrable domain, never climbing into a public suffix" do
     Dir.mktmpdir do |dir|
       DomainLists::DisposableEmailDomains.stub_directory(dir) do
-        DomainLists::DisposableEmailDomains.path.write("dynv6.net\nco.uk\n")
+        DomainLists::DisposableEmailDomains::CURATED.path.write("dynv6.net\nco.uk\n")
 
         assert_nil DomainLists::DisposableEmailDomains.listed_domain("someone.dynv6.net")
         assert_nil DomainLists::DisposableEmailDomains.listed_domain("example.co.uk")
@@ -33,7 +33,7 @@ class DomainLists::DisposableEmailDomainsTest < ActiveSupport::TestCase
   test "internationalised domains match in either form, and a Unicode suffix still stops the walk" do
     Dir.mktmpdir do |dir|
       DomainLists::DisposableEmailDomains.stub_directory(dir) do
-        DomainLists::DisposableEmailDomains.path.write("xn--bcher-kva.example\nxn--55qx5d.cn\n")
+        DomainLists::DisposableEmailDomains::CURATED.path.write("xn--bcher-kva.example\nxn--55qx5d.cn\n")
 
         assert_equal "xn--bcher-kva.example", DomainLists::DisposableEmailDomains.listed_domain("mail.xn--bcher-kva.example")
         assert_equal "xn--bcher-kva.example", DomainLists::DisposableEmailDomains.listed_domain("mail.bücher.example")
@@ -52,29 +52,30 @@ class DomainLists::DisposableEmailDomainsTest < ActiveSupport::TestCase
   end
 
   test "a download that vanishes mid-read falls back to the vendored copy" do
-    original = DomainLists::DisposableEmailDomains.method(:source_path)
-    DomainLists::DisposableEmailDomains.define_singleton_method(:source_path) { Pathname("/nonexistent/list.txt") }
+    original = DomainLists::DisposableEmailDomains.method(:files)
+    DomainLists::DisposableEmailDomains.define_singleton_method(:files) { [ Pathname("/nonexistent/list.txt") ] }
 
     assert_equal "mailinator.com", DomainLists::DisposableEmailDomains.listed_domain("mailinator.com")
   ensure
-    DomainLists::DisposableEmailDomains.define_singleton_method(:source_path, original)
+    DomainLists::DisposableEmailDomains.define_singleton_method(:files, original)
   end
 
   test "a Unicode entry upstream is stored in punycode rather than refusing the list" do
-    body = ([ "bücher.example" ] + (1..DomainLists::DisposableEmailDomains::MINIMUM_DOMAINS).map { "t#{it}.example" }).join("\n")
+    curated = DomainLists::DisposableEmailDomains::CURATED
+    body = ([ "bücher.example" ] + (1..curated.minimum_domains).map { "t#{it}.example" }).join("\n")
 
-    assert_includes DomainLists::DisposableEmailDomains.parse(body.b), "xn--bcher-kva.example"
+    assert_includes curated.parse(body.b), "xn--bcher-kva.example"
   end
 
   test "a downloaded list replaces the vendored copy, and a changed file is reloaded" do
     Dir.mktmpdir do |dir|
       DomainLists::DisposableEmailDomains.stub_directory(dir) do
-        DomainLists::DisposableEmailDomains.path.write("fresh-throwaway.example\n")
+        DomainLists::DisposableEmailDomains::CURATED.path.write("fresh-throwaway.example\n")
         assert DomainLists::DisposableEmailDomains.listed?("fresh-throwaway.example")
         refute DomainLists::DisposableEmailDomains.listed?("mailinator.com")
 
-        DomainLists::DisposableEmailDomains.path.write("newer-throwaway.example\n")
-        FileUtils.touch(DomainLists::DisposableEmailDomains.path, mtime: 1.minute.from_now.to_time)
+        DomainLists::DisposableEmailDomains::CURATED.path.write("newer-throwaway.example\n")
+        FileUtils.touch(DomainLists::DisposableEmailDomains::CURATED.path, mtime: 1.minute.from_now.to_time)
         assert DomainLists::DisposableEmailDomains.listed?("newer-throwaway.example")
       end
     end

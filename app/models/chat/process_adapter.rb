@@ -1,7 +1,7 @@
 module Chat
   # Through the chat process, which knows how each service does things.
   class ProcessAdapter < Adapter
-    REACTIONS = { "✅" => "approve", "❌" => "reject" }.freeze
+    REACTIONS = { "✅" => "approve", "👍" => "approve", "❌" => "reject", "👎" => "reject" }.freeze
 
     # Line and paragraph tricks: text direction overrides and control characters.
     UNWANTED = /[[:cntrl:]&&[^\n]]|[‪-‮⁦-⁩]/
@@ -37,9 +37,12 @@ module Chat
 
     def interaction(event)
       id, sender, target = event.values_at("id", "sender", "target")
-      if event["kind"] == "reaction"
+      case event["kind"]
+      when "reaction"
         action = REACTIONS[event["text"]]
         Interaction.new(id:, sender:, action:, target:) if action
+      when "unclear"
+        Interaction.new(id:, sender:, action: "unclear", target:)
       else
         Interaction.from_text(event["text"], id:, sender:, target: target.presence)
       end

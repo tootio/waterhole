@@ -14,11 +14,15 @@ class Chat::ProcessAdapterTest < ActiveSupport::TestCase
     requests = stub_chat_process("get channels/events" => { "events" => [
       event(kind: "reaction", text: "✅"), event(id: "$2", kind: "reaction", text: "❌"), event(id: "$3", kind: "reaction", text: "👀"),
       event(id: "$4", kind: "text", text: "Reject"), event(id: "$5", kind: "text", text: "approve", target: ""),
-      event(id: "$6", kind: "text", text: "link 12-ABCD1234", target: "")
+      event(id: "$6", kind: "text", text: "link 12-ABCD1234", target: ""),
+      event(id: "$7", kind: "reaction", text: "👍"), event(id: "$8", kind: "reaction", text: "👎"),
+      event(id: "$9", kind: "unclear", text: "")
     ], "last" => 9 })
 
     interactions, cursor = @adapter.poll("3")
-    assert_equal [ %w[$1 approve], %w[$2 reject], %w[$4 reject], %w[$6 link] ], interactions.map { [ it.id, it.action ] }
+    assert_equal [ %w[$1 approve], %w[$2 reject], %w[$4 reject], %w[$6 link], %w[$7 approve], %w[$8 reject], %w[$9 unclear] ],
+      interactions.map { [ it.id, it.action ] }
+    assert_equal "$card", interactions.last.target
     assert_equal "9", cursor
     assert_equal "channels/#{@bot.channel_id}/events?after=3", requests.sole[1]
   end

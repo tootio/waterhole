@@ -3,7 +3,8 @@ module Chat
   #
   #   id      the message or reaction itself
   #   sender  their account, as the service names it
-  #   action  "approve", "reject" or "link"
+  #   action  "approve", "reject", "link", or "unclear": meant for the bot, but
+  #           nothing it knows, such as another reaction to a card
   #   target  for a decision, the message it was made on
   #   code    for a link
   class Interaction < Data.define(:id, :sender, :action, :target, :code)
@@ -24,5 +25,6 @@ module Chat
     end
 
     def link? = action == "link"
+    def unclear? = action == "unclear"
   end
 end

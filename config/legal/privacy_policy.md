@@ -176,8 +176,9 @@ An instance can connect a chat bot that posts new applications to a chat room of
 its moderators: each applicant's username, the country of their IP address and our
 automated flags, and, if the instance turned it on, the email address, the IP
 address with its network, and the reason for joining. It also posts who approved or
-rejected the application. Cross-instance signals are never posted. Everyone in the
-room can read the messages, without signing in here.
+rejected the application. Of cross-instance signals, only how many there are and
+how serious is posted, such as "other herds: 1 warning", never which signal or which
+instance. Everyone in the room can read the messages, without signing in here.
 
 The messages are end-to-end encrypted. The chat servers of the bot and of the people
 in the room pass them on and store them without being able to read them. They can

@@ -7,6 +7,8 @@ module Chat
   # they signed in: a link is meant to last, and who wrote a message is for the
   # chat service to say.
   class HandleInteraction
+    HINT = "React with ✅ or 👍 to approve, ❌ or 👎 to reject, or reply with approve or reject.".freeze
+
     def self.call(bot, adapter, interaction) = new(bot, adapter, interaction).call
 
     def initialize(bot, adapter, interaction)
@@ -35,7 +37,10 @@ module Chat
 
     # What to answer, or nil.
     def act
-      @interaction.link? ? link : decide
+      if @interaction.link? then link
+      elsif @interaction.unclear? then unclear
+      else decide
+      end
     rescue => e
       # One message must not hold up all that follow it. The operator hears of
       # it, and so does whoever is waiting for an answer.
@@ -53,6 +58,15 @@ module Chat
 
       # Not to whom: this message stays, whatever becomes of their record.
       "Linked. You can now approve and reject here."
+    end
+
+    # Only where there is something to decide: on a closed card, a 👍 or a
+    # "thanks" is just that.
+    def unclear
+      request = card&.registration_request
+      return if request.nil? || request.resolved?
+
+      "I didn't understand that. #{HINT}"
     end
 
     def decide

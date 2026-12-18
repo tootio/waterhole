@@ -311,6 +311,22 @@ class Chat::RunTest < ActiveSupport::TestCase
     assert_match "queued", @chat.told(:reply).sole
   end
 
+  test "says when it doesn't understand, but only while there is something to decide" do
+    request = waiting
+    run_bot
+    react(request, "unclear", by: "@stranger:example.org")
+    run_bot
+
+    assert request.reload.pending?
+    assert_match "I didn't understand that. React with ✅ or 👍", @chat.told(:reply).sole
+
+    request.update!(status: "rejected_elsewhere")
+    run_bot
+    react(request, "unclear", by: "@stranger:example.org")
+    run_bot
+    assert_equal 1, @chat.told(:reply).size
+  end
+
   test "closes the card of a request decided anywhere else" do
     request = waiting
     run_bot

@@ -26,17 +26,33 @@ class Chat::CardTest < ActiveSupport::TestCase
     assert_match "smaller server", rows["Reason"]
   end
 
-  test "signals from other instances never leave Waterhole, whether or not there are any" do
-    before = card
-    rule = Flags.cross_instance_rules.first.rule_name
-    @request.flags.create!(rule:, severity: "critical", details: {})
+  test "of other herds' signals, only how serious they are" do
+    @request.instance.update!(signals_opted_in: true, signals_approved: true)
+    rules = Flags.cross_instance_rules.map(&:rule_name)
+    @request.flags.create!(rule: rules[0], severity: "warning", details: { "instances" => [ "beta.example" ] })
+    @request.flags.create!(rule: rules[1], severity: "warning", details: { "instances" => [ "beta.example", "gamma.example" ] })
+    @request.flags.create!(rule: rules[2], severity: "critical", details: { "instances" => [ "beta.example" ] })
+    @request.flags.create!(rule: "tor_relay", severity: "warning", details: {})
 
-    assert_equal before.to_h, Chat::Card.for(@request.reload, @request.instance.chat_bots.sole).to_h
-    assert_match "only shown in Waterhole", before.notes.sole
+    card = self.card
+    assert_equal "Tor relay; other herds: 1 critical, 2 warnings", card.rows.to_h["Flags"]
+    assert_no_match(/beta|gamma/, card.to_h.to_s)
+    assert_empty card.notes
+  end
+
+  test "nothing of other herds when there is nothing from them, or the instance stopped sharing" do
+    rule = Flags.cross_instance_rules.first.rule_name
+    @request.flags.create!(rule:, severity: "warning", details: { "instances" => [] })
+    assert_equal "none", card.rows.to_h["Flags"]
+
+    @request.flags.delete_all
+    @request.flags.create!(rule:, severity: "warning", details: { "instances" => [ "beta.example" ] })
+    @request.instance.update!(signals_opted_in: false)
+    assert_equal "none", Chat::Card.for(@request.reload, @request.instance.chat_bots.sole).rows.to_h["Flags"]
   end
 
   # What a herd rejected itself is no secret to its own room. That another has the
-  # same is one, so the card must not change with it.
+  # same only adds how serious that is.
   test "matches in the own queue are shown, the same whether or not others match too" do
     @request.instance.update!(signals_opted_in: true, signals_approved: true)
     instances(:beta).update!(signals_opted_in: true, signals_approved: true)
@@ -50,7 +66,7 @@ class Chat::CardTest < ActiveSupport::TestCase
     instances(:beta).registration_requests.first.update!(invite_request: reason)
     @request.recompute_flags!
     assert_equal [ "beta.example" ], @request.flags.find_by!(rule: "similar_reason").details["instances"]
-    assert_equal before, Chat::Card.for(@request.reload, @request.instance.chat_bots.sole).rows.to_h["Flags"]
+    assert_equal "#{before}; other herds: 1 warning", Chat::Card.for(@request.reload, @request.instance.chat_bots.sole).rows.to_h["Flags"]
   end
 
   test "says when flags may still come" do

@@ -13,7 +13,7 @@
 
 <h2 class="<%= heading_class %>">Deciding in the chat</h2>
 <ul class="<%= list_class %>">
-  <li>React to a registration with ✅ to approve it or ❌ to reject it. Or reply to it with exactly
+  <li>React to a registration with ✅ or 👍 to approve it, or with ❌ or 👎 to reject it. Or reply to it with exactly
     <code>approve</code>, <code>accept</code> or <code>reject</code>. The bot needs a few seconds.</li>
   <li>There is no asking back, and taking the reaction away again doesn't undo the decision.</li>
   <li><strong>Link your account first.</strong> On the Chat bots page under My herd, choose “Link my chat account” and
@@ -58,7 +58,7 @@
 <h2 class="<%= heading_class %>">What gets posted</h2>
 <ul class="<%= list_class %>">
   <li>The username, your flags, the country and a link. The owner can add the reason for joining, the email address and the IP address.</li>
-  <li>Never signals from other herds. Those are only shown in Waterhole, so look there before you decide on a borderline case.</li>
+  <li>Of signals from other herds, only how serious they are, such as “other herds: 1 warning”. Which signal and which herd is only shown in Waterhole, so look there before you decide on a borderline case.</li>
   <li>Registrations that were waiting before the bot was added or resumed are not posted. When more than <%= Chat::Run::MAX_WAITING %>
     arrive at once, there is one message with their number instead.</li>
   <li>Replacing a message leaves the first version in its history, for as long as Waterhole has the registration.</li>

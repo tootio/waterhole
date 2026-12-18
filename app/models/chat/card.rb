@@ -1,10 +1,11 @@
 module Chat
   # What a bot says about a request, as plain data; the adapter makes it look right.
   #
-  # Flags that compare applicants across instances are left out whatever the
-  # owner chose. Instances agree in the terms not to export those, and Waterhole
-  # withdraws them when an instance stops taking part, which a chat log can't.
-  # The note says so either way, so its absence can't be read as "none found".
+  # Of what other instances' queues say, only how serious it is, whatever the
+  # owner chose: "other herds: 1 warning". Instances agree in the terms not to
+  # export those signals, and Waterhole withdraws them when an instance stops
+  # taking part, which a chat log can't. Which signal, and which herd, is only
+  # shown in Waterhole.
   class Card < Data.define(:title, :rows, :url, :notes)
     MAX_REASON = 1000
 
@@ -14,8 +15,7 @@ module Chat
         rows: rows(request, bot),
         url: url(request),
         notes: [
-          ("The mail servers of their address have not been checked yet, which may add flags." if request.needs_mail_infrastructure_lookup?),
-          ("Signals from other herds are only shown in Waterhole." if request.instance.participating?)
+          ("The mail servers of their address have not been checked yet, which may add flags." if request.needs_mail_infrastructure_lookup?)
         ].compact
       )
     end
@@ -28,7 +28,7 @@ module Chat
 
     def self.rows(request, bot)
       [
-        [ "Flags", flags(request).presence&.join(", ") || "none" ],
+        [ "Flags", [ flags(request).join(", ").presence, elsewhere(request) ].compact.join("; ").presence || "none" ],
         [ "Country", country(request) ],
         ([ "Email", request.email ] if bot.shows?("email")),
         ([ "IP", [ request.ip&.to_s, request.ip_asn_org ].compact_blank.join(", ") ] if bot.shows?("ip")),
@@ -40,6 +40,21 @@ module Chat
     def self.flags(request)
       flags = request.flags.where.not(rule: Flags.cross_instance_rules.map(&:rule_name)) + own_matches(request)
       flags.sort_by { -Flag.severities.fetch(it.severity) }.map(&:label)
+    end
+
+    # The cross-instance flags in which another herd plays a part, by severity,
+    # the worst first. Such a flag may also count matches in the own queue,
+    # which show above as well.
+    def self.elsewhere(request)
+      return unless request.instance.participating?
+
+      rules = Flags.cross_instance_rules.map(&:rule_name)
+      counts = request.flags.select { rules.include?(it.rule) && it.details["instances"].present? }.map(&:severity).tally
+      return if counts.empty?
+
+      "other herds: " + Flag.severities.keys.reverse.filter_map { |severity|
+        "#{counts[severity]} #{severity == "warning" ? severity.pluralize(counts[severity]) : severity}" if counts[severity]
+      }.join(", ")
     end
 
     # Some of those rules look at the own queue as well, and what they find there

@@ -84,3 +84,28 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS events_once ON events (account_id, coalesce(channel_id, '00000000-0000-0000-0000-000000000000'), event_id);
 CREATE INDEX IF NOT EXISTS events_by_channel ON events (channel_id, number);
+
+-- Reactions that can still be taken back (store.Hold). Then they become events.
+CREATE TABLE IF NOT EXISTS held (
+  number bigserial PRIMARY KEY,
+  account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE,
+  channel_id uuid NOT NULL REFERENCES channels ON DELETE CASCADE,
+  room text NOT NULL,
+  event_id text NOT NULL,
+  sender text NOT NULL,
+  kind text NOT NULL,
+  target text NOT NULL,
+  text text NOT NULL,
+  -- What it decides. Someone who says both means neither yet.
+  verdict text NOT NULL,
+  due_at timestamptz NOT NULL,
+  UNIQUE (channel_id, event_id)
+);
+
+-- The bot's own reactions to its messages, for people to tap.
+CREATE TABLE IF NOT EXISTS buttons (
+  channel_id uuid NOT NULL REFERENCES channels ON DELETE CASCADE,
+  message_id text NOT NULL,
+  event_id text NOT NULL,
+  PRIMARY KEY (channel_id, message_id, event_id)
+);

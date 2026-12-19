@@ -146,7 +146,16 @@ func (h *Hub) Send(ctx context.Context, channelID store.ID, key string, message 
 	if err != nil {
 		return "", err
 	}
-	return h.once(ctx, r, channel, key, func() (string, error) { return r.session.Send(ctx, channel.Room, key, message) })
+	sent := false
+	id, err := h.once(ctx, r, channel, key, func() (string, error) {
+		id, err := r.session.Send(ctx, channel.Room, key, message)
+		sent = err == nil
+		return id, err
+	})
+	if sent && err == nil && message.Card != nil {
+		h.work.Go(func() { h.addButtons(h.ctx, channelID, key, id) })
+	}
+	return id, err
 }
 
 func (h *Hub) Edit(ctx context.Context, channelID store.ID, key, messageID string, message service.Message) (string, error) {
@@ -154,7 +163,12 @@ func (h *Hub) Edit(ctx context.Context, channelID store.ID, key, messageID strin
 	if err != nil {
 		return "", err
 	}
-	return h.once(ctx, r, channel, key, func() (string, error) { return r.session.Edit(ctx, channel.Room, key, messageID, message) })
+	id, err := h.once(ctx, r, channel, key, func() (string, error) { return r.session.Edit(ctx, channel.Room, key, messageID, message) })
+	if err == nil {
+		// A text has nothing to decide, and reactions stay when a message is edited.
+		h.work.Go(func() { h.removeButtons(h.ctx, channelID, messageID) })
+	}
+	return id, err
 }
 
 // once sends what has this key, or returns what was sent with it. Services look
@@ -197,6 +211,7 @@ func (h *Hub) Remove(ctx context.Context, channelID store.ID, key, messageID str
 	if err != nil && !service.Is(err, service.NotFound, service.Unprocessable) {
 		return err
 	}
+	h.work.Go(func() { h.removeButtons(h.ctx, channelID, messageID) })
 	return h.store.Removed(context.WithoutCancel(ctx), channel.ID, messageID)
 }
 
@@ -325,7 +340,11 @@ func (l listener) Happened(ctx context.Context, event service.Event) {
 		err = errors.Join(e, h.record(ctx, l.account, channels, event))
 	case decides:
 		channels, e := h.store.ChannelsOf(ctx, l.account, event.Room, event.Target)
-		err = errors.Join(e, h.record(ctx, l.account, channels, event))
+		if event.Kind == service.Reaction {
+			err = errors.Join(e, h.hold(ctx, l.account, channels, event))
+		} else {
+			err = errors.Join(e, h.record(ctx, l.account, channels, event))
+		}
 	case unclear:
 		// Only if it was the bot that was answered, not someone else in its thread.
 		answered := event.Target
@@ -337,6 +356,10 @@ func (l listener) Happened(ctx context.Context, event service.Event) {
 		err = errors.Join(e, h.record(ctx, l.account, channels, event))
 	}
 	l.report("keep an event", err)
+}
+
+func (l listener) TakenBack(ctx context.Context, room, eventID string) {
+	l.report("take back an event", l.hub.takeBack(ctx, l.account, room, eventID))
 }
 
 func (h *Hub) record(ctx context.Context, accountID store.ID, channels []store.ID, event service.Event) error {

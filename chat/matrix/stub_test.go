@@ -53,6 +53,7 @@ type homeserver struct {
 	bodies   map[string]json.RawMessage
 	syncs    chan any
 	messages []any
+	events   map[string]any // by id
 	avatar   string
 	fixed    bool // avatars can't be changed
 	failures int  // of reading messages, before it works
@@ -152,6 +153,14 @@ func newHomeserver(t *testing.T) *homeserver {
 	})
 	route("PUT /_matrix/client/v3/rooms/{room}/send/{type}/{key}", func(r *http.Request) any { return map[string]any{"event_id": "$" + r.PathValue("key")} })
 	route("PUT /_matrix/client/v3/rooms/{room}/redact/{event}/{key}", func(r *http.Request) any { return map[string]any{"event_id": "$" + r.PathValue("key")} })
+	router.HandleFunc("GET /_matrix/client/v3/rooms/{room}/event/{event}", func(w http.ResponseWriter, r *http.Request) {
+		if found, ok := h.events[r.PathValue("event")]; ok {
+			answer(w, found)
+			return
+		}
+		w.WriteHeader(404)
+		answer(w, map[string]any{"errcode": "M_NOT_FOUND"})
+	})
 	router.HandleFunc("GET /_matrix/client/v3/rooms/{room}/messages", func(w http.ResponseWriter, r *http.Request) {
 		if h.failures > 0 {
 			h.failures--
@@ -293,6 +302,10 @@ func (l heard) Happened(_ context.Context, e service.Event) {
 		line += " reply=" + e.ReplyTo
 	}
 	l <- line
+}
+
+func (l heard) TakenBack(_ context.Context, room, eventID string) {
+	l <- "taken back " + room + " " + eventID
 }
 
 func (l heard) next(t *testing.T) string {

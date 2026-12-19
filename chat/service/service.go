@@ -108,6 +108,10 @@ type Session interface {
 	// Edit replaces a message with a text, with or without a link.
 	Edit(ctx context.Context, room, key, messageID string, message Message) (string, error)
 	Remove(ctx context.Context, room, key, messageID string) error
+	// React returns the reaction's id, with which Remove takes it back.
+	React(ctx context.Context, room, key, messageID, emoji string) (string, error)
+	// Exists tells whether an event is still there, and not deleted.
+	Exists(ctx context.Context, room, eventID string) (bool, error)
 }
 
 type Room struct {
@@ -146,6 +150,8 @@ type Listener interface {
 	Joined(ctx context.Context, room string)
 	Left(ctx context.Context, room string)
 	Happened(ctx context.Context, event Event)
+	// TakenBack: an event was deleted, as happens to a reaction tapped again.
+	TakenBack(ctx context.Context, room, eventID string)
 }
 
 const (

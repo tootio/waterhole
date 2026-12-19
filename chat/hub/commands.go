@@ -16,7 +16,8 @@ var (
 	decision       = regexp.MustCompile(`(?i)^(approve|accept|reject)$`)
 )
 
-var reactions = map[string]bool{"✅": true, "❌": true, "👍": true, "👎": true}
+// What each reaction decides.
+var reactions = map[string]string{"✅": "approve", "❌": "reject", "👍": "approve", "👎": "reject"}
 
 // Reactions come with or without a variation selector, and thumbs in any skin
 // tone.
@@ -40,7 +41,7 @@ func parse(event *service.Event) command {
 		switch {
 		case event.Target == "":
 			return nothing
-		case reactions[event.Text]:
+		case reactions[event.Text] != "":
 			return decides
 		}
 		return unclear

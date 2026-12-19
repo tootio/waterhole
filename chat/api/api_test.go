@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tootio/waterhole/chat/api"
 	"github.com/tootio/waterhole/chat/hub"
@@ -23,6 +24,7 @@ func TestTheWholeWay(t *testing.T) {
 	provider := fake.New()
 	log := slog.New(slog.NewTextHandler(t.Output(), nil))
 	h := hub.New(storetest.Open(t).Store, map[string]service.Provider{"fake": provider}, func(hub.News) {}, log)
+	h.UndoWithin = 0
 	t.Cleanup(h.Stop)
 	server := httptest.NewServer(api.Handler(h, log))
 	t.Cleanup(server.Close)
@@ -80,7 +82,13 @@ func TestTheWholeWay(t *testing.T) {
 	is(start["events"], "[]")
 	card := ask(200, "POST", channel+"/messages", `{"key": "card-1", "card": {"title": "New", "rows": [["Flags", "none"]], "url": "https://x", "notes": []}}`)["id"]
 	session.Listener.Happened(t.Context(), service.Event{ID: "$2", Room: "!room", Sender: "@me", Kind: service.Reaction, Target: card.(string), Text: "✅"})
-	events := ask(200, "GET", fmt.Sprint(channel, "/events?after=", start["last"]), "")["events"].([]any)
+	var events []any
+	for range 100 {
+		if events = ask(200, "GET", fmt.Sprint(channel, "/events?after=", start["last"]), "")["events"].([]any); len(events) > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	is(len(events), 1)
 	is(events[0].(map[string]any)["target"], card)
 	ask(200, "PUT", channel+"/messages", fmt.Sprintf(`{"key": "close-1", "id": %q, "text": "Done."}`, card))

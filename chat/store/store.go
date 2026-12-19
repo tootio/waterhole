@@ -175,8 +175,10 @@ func (s *Store) Renew(ctx context.Context, id ID, signedIn service.SignedIn) err
 		id, s.Keys.seal(accountPlace(id), signedIn.Secret), signedIn.Server)
 }
 
+// MarkSignedOut also forgets what is held: once the account is signed in again, that
+// is old news.
 func (s *Store) MarkSignedOut(ctx context.Context, id ID) error {
-	return s.exec(ctx, `UPDATE accounts SET signed_out = true WHERE id = $1`, id)
+	return s.exec(ctx, `WITH forgotten AS (DELETE FROM held WHERE account_id = $1) UPDATE accounts SET signed_out = true WHERE id = $1`, id)
 }
 
 func (s *Store) Expect(ctx context.Context, id ID, until time.Time) error {
@@ -481,9 +483,84 @@ func (s *Store) Events(ctx context.Context, accountID, channelID ID, after int64
 	return events, after, err
 }
 
-// ForgetOldEvents is for bots nobody reads for: paused, or gone.
+// ForgetOldEvents is for bots nobody reads for: paused, or gone. And for people who
+// reacted both ways and left it at that.
 func (s *Store) ForgetOldEvents(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM events WHERE created_at < now() - interval '1 day'`)
+	// All that someone said about a message goes at once: what is left of a
+	// contradiction would decide.
+	_, e := s.db.ExecContext(ctx, `DELETE FROM held WHERE NOT EXISTS (SELECT 1 FROM held other WHERE other.channel_id = held.channel_id
+		AND other.sender = held.sender AND other.target = held.target AND other.due_at > now() - interval '1 day')`)
+	return errors.Join(err, e)
+}
+
+// --- events that can still be taken back -------------------------------------
+
+// Hold keeps a decision for a channel until Release, unless TakeBack comes first.
+func (s *Store) Hold(ctx context.Context, accountID, channelID ID, event service.Event, verdict string, wait time.Duration) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO held (account_id, channel_id, room, event_id, sender, kind, target, text, verdict, due_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10)) ON CONFLICT DO NOTHING`,
+		accountID, channelID, event.Room, event.ID, event.Sender, event.Kind, event.Target, event.Text, verdict, wait.Seconds())
+	return err
+}
+
+// TakeBack forgets a held event. What else its sender said about the same message
+// starts to wait anew: they are still changing their mind. Tells whether there is
+// such.
+func (s *Store) TakeBack(ctx context.Context, accountID ID, room, eventID string, wait time.Duration) (bool, error) {
+	err := s.exec(ctx, `WITH gone AS (DELETE FROM held WHERE account_id = $1 AND room = $2 AND event_id = $3 RETURNING channel_id, sender, target)
+		UPDATE held SET due_at = now() + make_interval(secs => $4) FROM gone
+		WHERE held.channel_id = gone.channel_id AND held.sender = gone.sender AND held.target = gone.target AND held.event_id <> $3`,
+		accountID, room, eventID, wait.Seconds())
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// What can be released: not what its sender contradicts, and no old news, as after the
+// process was down for long.
+const releasable = ` due_at <= now() AND due_at > now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM held other
+	WHERE other.channel_id = held.channel_id AND other.sender = held.sender AND other.target = held.target AND other.verdict <> held.verdict)`
+
+type Held struct{ Room, EventID string }
+
+// Due lists an account's held events that can be released.
+func (s *Store) Due(ctx context.Context, accountID ID) ([]Held, error) {
+	return list(ctx, s, func(row scanner) (Held, error) {
+		var h Held
+		err := row.Scan(&h.Room, &h.EventID)
+		return h, err
+	}, `SELECT room, event_id FROM held WHERE account_id = $1 AND`+releasable+` GROUP BY room, event_id ORDER BY min(number)`, accountID)
+}
+
+// Release makes a held event one for Rails, and tells for which channels. None if it
+// was taken back or contradicted since it was found to be due.
+func (s *Store) Release(ctx context.Context, accountID ID, held Held) ([]ID, error) {
+	s.numbering.Lock()
+	defer s.numbering.Unlock()
+	return list(ctx, s, scanID, `WITH due AS (
+			DELETE FROM held WHERE account_id = $1 AND room = $2 AND event_id = $3 AND`+releasable+` RETURNING *
+		), released AS (
+			INSERT INTO events (account_id, channel_id, room, event_id, sender, kind, target, text, created_at)
+			SELECT account_id, channel_id, room, event_id, sender, kind, target, text, due_at FROM due ON CONFLICT DO NOTHING
+		) SELECT channel_id FROM due`, accountID, held.Room, held.EventID)
+}
+
+// --- buttons -----------------------------------------------------------------
+
+func (s *Store) SaveButton(ctx context.Context, channelID ID, messageID, eventID string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO buttons (channel_id, message_id, event_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+		channelID, messageID, eventID)
+	return err
+}
+
+func (s *Store) Buttons(ctx context.Context, channelID ID, messageID string) ([]string, error) {
+	return list(ctx, s, scanText, `SELECT event_id FROM buttons WHERE channel_id = $1 AND message_id = $2`, channelID, messageID)
+}
+
+func (s *Store) DeleteButton(ctx context.Context, channelID ID, eventID string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM buttons WHERE channel_id = $1 AND event_id = $2`, channelID, eventID)
 	return err
 }
 

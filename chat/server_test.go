@@ -289,6 +289,28 @@ func TestAgainstARealHomeserver(t *testing.T) {
 	if card.ID != first {
 		t.Error("posted twice")
 	}
+	buttons := func() map[string]int {
+		res, err := alice.GetRelations(t.Context(), secure, id.EventID(first), &mautrix.ReqGetRelations{RelationType: event.RelAnnotation})
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := map[string]int{}
+		for _, e := range res.Chunk {
+			e.Content.ParseRaw(event.EventReaction)
+			if e.Sender == bot && e.Unsigned.RedactedBecause == nil {
+				found[e.Content.AsReaction().RelatesTo.Key]++
+			}
+		}
+		return found
+	}
+	c.eventually("the card has buttons", func() bool { b := buttons(); return len(b) == 2 && b["✅"] == 1 && b["❌"] == 1 })
+	slip, err := bob.SendReaction(t.Context(), secure, id.EventID(first), "❌")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bob.RedactEvent(t.Context(), secure, slip.EventID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := alice.SendReaction(t.Context(), secure, id.EventID(first), "✅"); err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +322,7 @@ func TestAgainstARealHomeserver(t *testing.T) {
 		c.must("GET", one+"/events?after=0", nil, &heard)
 		return len(heard.Events) >= 3
 	})
-	if e := heard.Events; len(e) != 3 || e[0].Kind+e[0].Text+"|"+e[1].Kind+e[1].Text+"|"+e[2].Text != "reaction✅|unclear|reject" {
+	if e := heard.Events; len(e) != 3 || e[0].Kind+e[0].Text+"|"+e[1].Text+"|"+e[2].Text != "unclear|reject|✅" {
 		t.Errorf("%+v", heard)
 	}
 	var other events
@@ -331,6 +353,7 @@ func TestAgainstARealHomeserver(t *testing.T) {
 	} else if !strings.Contains(e.Content.AsMessage().NewContent.FormattedBody, `href="https://x"`) {
 		t.Error("should still link to the registration")
 	}
+	c.eventually("the buttons are gone", func() bool { return len(buttons()) == 0 })
 	if avatar, err := bob.GetAvatarURL(t.Context(), bot); err != nil || avatar.IsEmpty() {
 		t.Error("should have a picture", err)
 	}

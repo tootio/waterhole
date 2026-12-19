@@ -33,6 +33,7 @@ func setUp(t *testing.T) *world {
 		defer w.mu.Unlock()
 		w.news = append(w.news, n)
 	}, slog.New(slog.NewTextHandler(t.Output(), nil)))
+	w.hub.UndoWithin = 100 * time.Millisecond
 	t.Cleanup(w.hub.Stop)
 	return w
 }
@@ -475,7 +476,7 @@ func TestOnlyWhatIsMeantForABotIsKept(t *testing.T) {
 	n := 0
 	happens := func(kind, target, text string, protected bool) {
 		n++
-		session.Listener.Happened(t.Context(), service.Event{ID: fmt.Sprintf("$%d", n), Room: "!room", Sender: "@me", Kind: kind, Target: target, Text: text, Protected: protected})
+		session.Listener.Happened(t.Context(), service.Event{ID: fmt.Sprintf("$%d", n), Room: "!room", Sender: fmt.Sprintf("@%d", n), Kind: kind, Target: target, Text: text, Protected: protected})
 	}
 	happens(service.Text, "", "Has anyone seen the new one?", true)
 	happens(service.Text, "", "approve", true)
@@ -494,9 +495,10 @@ func TestOnlyWhatIsMeantForABotIsKept(t *testing.T) {
 	happens(service.Text, "", "link 1-ABC", true)
 	happens(service.Reaction, card, "👍🏽", true)
 	happens(service.Reaction, card, "👎️", true)
-	if got := w.texts(w.hub.Events(t.Context(), one, 0)); got != "✅, Reject, link 1-ABC, 👍, 👎" {
-		t.Error(got)
+	if got := w.texts(w.hub.Events(t.Context(), one, 0)); got != "Reject, link 1-ABC" {
+		t.Error("reactions can still be taken back, got", got)
 	}
+	w.becomes(one, "Reject, link 1-ABC, ✅, 👍, 👎")
 	// Another instance's bot in the same room gets codes, but not what was said to
 	// the first one's cards.
 	if got := w.texts(w.hub.Events(t.Context(), two, 0)); got != "link 1-ABC" {
@@ -550,9 +552,195 @@ func TestAReactionFasterThanTheHomeserversAnswer(t *testing.T) {
 	_, err := w.hub.Send(t.Context(), channel, "card-1", service.Message{Text: "card"})
 	w.kind(err, service.Unavailable)
 	session.Listener.Happened(t.Context(), service.Event{ID: "$1", Room: "!room", Sender: "@me", Kind: service.Reaction, Target: "message-1", Text: "✅"})
-	if got := w.texts(w.hub.Events(t.Context(), channel, 0)); got != "✅" {
-		t.Error("it may have been posted after all, got", got)
+	w.becomes(channel, "✅") // it may have been posted after all
+}
+
+func (w *world) becomes(channel store.ID, want string) {
+	w.Helper()
+	got := ""
+	for range 200 {
+		if got = w.texts(w.hub.Events(w.Context(), channel, 0)); got == want {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
+	w.Fatalf("got %q, want %q", got, want)
+}
+
+func TestReactionsCanBeTakenBack(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	channel := w.connect(account.ID, "!room")
+	card, err := w.hub.Send(t.Context(), channel, "card-1", service.Message{Text: "card"})
+	w.ok(err)
+	react := func(id, sender, emoji string) {
+		session.Listener.Happened(t.Context(), service.Event{ID: id, Room: "!room", Sender: sender, Kind: service.Reaction, Target: card, Text: emoji, Protected: true})
+	}
+
+	react("$1", "@slip", "❌")
+	react("$2", "@sure", "👍")
+	session.Listener.TakenBack(t.Context(), "!room", "$1")
+	session.Listener.TakenBack(t.Context(), "!elsewhere", "$2")
+	session.Listener.TakenBack(t.Context(), "!room", "$unknown")
+	w.becomes(channel, "👍")
+	if !w.told(hub.News{Channel: channel}) {
+		t.Error("Rails should hear of it")
+	}
+
+	// Both ways: neither, until only one is left. Others aren't held up.
+	react("$3", "@torn", "✅")
+	react("$4", "@torn", "❌")
+	react("$5", "@sure", "👎")
+	w.becomes(channel, "👍, 👎")
+	time.Sleep(3 * w.hub.UndoWithin)
+	if got := w.texts(w.hub.Events(t.Context(), channel, 0)); got != "👍, 👎" {
+		t.Error(got)
+	}
+	session.Listener.TakenBack(t.Context(), "!room", "$3")
+	if got := w.texts(w.hub.Events(t.Context(), channel, 0)); got != "👍, 👎" {
+		t.Error("the one left should wait anew, got", got)
+	}
+	w.becomes(channel, "👍, 👎, ❌")
+}
+
+func TestHeldReactionsSurviveARestart(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	channel := w.connect(account.ID, "!room")
+	card, err := w.hub.Send(t.Context(), channel, "card-1", service.Message{Text: "card"})
+	w.ok(err)
+	session.Listener.Happened(t.Context(), service.Event{ID: "$1", Room: "!room", Sender: "@me", Kind: service.Reaction, Target: card, Text: "✅"})
+	w.hub.Stop()
+	if got := w.texts(w.hub.Events(t.Context(), channel, 0)); got != "" {
+		t.Fatal("too late to test this, got", got)
+	}
+
+	w.hub = hub.New(w.store.Store, map[string]service.Provider{"fake": w.service}, func(hub.News) {}, slog.New(slog.NewTextHandler(t.Output(), nil)))
+	w.hub.UndoWithin = 100 * time.Millisecond
+	t.Cleanup(w.hub.Stop)
+	w.ok(w.hub.Start(t.Context()))
+	w.becomes(channel, "✅")
+}
+
+func TestOldNewsDecidesNothing(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	channel := w.connect(account.ID, "!room")
+	card, err := w.hub.Send(t.Context(), channel, "card-1", service.Message{Text: "card"})
+	w.ok(err)
+	react := func(id, sender, emoji string) {
+		session.Listener.Happened(t.Context(), service.Event{ID: id, Room: "!room", Sender: sender, Kind: service.Reaction, Target: card, Text: emoji})
+	}
+	// More than a day, for they were not due yet.
+	age := func() { w.store.Age(t); w.store.Age(t) }
+	stays := func(want string) {
+		t.Helper()
+		w.hub.CleanUp(t.Context())
+		time.Sleep(3 * w.hub.UndoWithin)
+		if got := w.texts(w.hub.Events(t.Context(), channel, 0)); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+
+	// As if we had been down since.
+	react("$1", "@late", "❌")
+	age()
+	stays("")
+
+	// Reacted both ways a day apart: the later one isn't left to decide alone.
+	react("$2", "@torn", "✅")
+	age()
+	react("$3", "@torn", "❌")
+	stays("")
+	// But someone taking one back means the other.
+	session.Listener.TakenBack(t.Context(), "!room", "$3")
+	w.becomes(channel, "✅")
+
+	// Left at that, both are forgotten.
+	react("$4", "@torn2", "✅")
+	react("$5", "@torn2", "❌")
+	age()
+	stays("")
+	session.Listener.TakenBack(t.Context(), "!room", "$5")
+	stays("")
+}
+
+func TestNothingIsDecidedWhileTheServiceCannotBeAsked(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	channel := w.connect(account.ID, "!room")
+	card, err := w.hub.Send(t.Context(), channel, "card-1", service.Message{Text: "card"})
+	w.ok(err)
+	session.With(func() { session.ExistsError = service.NewError(service.Unavailable, "down") })
+	for id, emoji := range map[string]string{"$slip": "❌", "$sure": "✅"} {
+		session.Listener.Happened(t.Context(), service.Event{ID: id, Room: "!room", Sender: "@" + id, Kind: service.Reaction, Target: card, Text: emoji})
+	}
+	time.Sleep(3 * w.hub.UndoWithin)
+	if got := w.texts(w.hub.Events(t.Context(), channel, 0)); got != "" {
+		t.Error("should wait, got", got)
+	}
+	// It is back, but we haven't heard yet that one was taken back.
+	session.With(func() { session.ExistsError, session.Deleted["$slip"] = nil, true })
+	w.hub.CleanUp(t.Context())
+	w.becomes(channel, "✅")
+}
+
+func TestSigningOutForgetsHeldReactions(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	channel := w.connect(account.ID, "!room")
+	card, err := w.hub.Send(t.Context(), channel, "card-1", service.Message{Text: "card"})
+	w.ok(err)
+	session.Listener.Happened(t.Context(), service.Event{ID: "$1", Room: "!room", Sender: "@me", Kind: service.Reaction, Target: card, Text: "❌"})
+	w.ok(w.store.MarkSignedOut(t.Context(), account.ID))
+	time.Sleep(3 * w.hub.UndoWithin)
+	if got := w.texts(w.hub.Events(t.Context(), channel, 0)); got != "" {
+		t.Error(got)
+	}
+}
+
+// --- buttons -----------------------------------------------------------------
+
+func TestCardsHaveButtonsUntilTheyAreClosed(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	channel := w.connect(account.ID, "!room")
+	// The homeserver has enough for a moment. The card doesn't wait for that.
+	session.With(func() {
+		session.ReactError = &service.Error{Kind: service.RateLimited, RetryAfter: 100 * time.Millisecond}
+	})
+	card, err := w.hub.Send(t.Context(), channel, "card-1", service.Message{Card: &service.Card{Title: "New"}})
+	w.ok(err)
+	time.Sleep(50 * time.Millisecond)
+	session.With(func() { session.ReactError = nil })
+	w.eventually("both buttons", func() bool { return session.Has("react !room "+card+" ✅") && session.Has("react !room "+card+" ❌") })
+
+	w.eventually("it is closed", func() bool {
+		_, err = w.hub.Edit(t.Context(), channel, "close-1", card, service.Message{Text: "done"})
+		return err == nil
+	})
+	w.eventually("the buttons are gone", func() bool {
+		return session.Has("remove !room reaction-card-1-approve") && session.Has("remove !room reaction-card-1-reject")
+	})
+}
+
+func TestCardsWorkWhereTheBotMayNotReact(t *testing.T) {
+	w := setUp(t)
+	account, session := w.account("bot")
+	channel := w.connect(account.ID, "!room")
+	session.With(func() { session.ReactError = service.NewError(service.Refused, "no") })
+	card, err := w.hub.Send(t.Context(), channel, "card-1", service.Message{Card: &service.Card{Title: "New"}})
+	w.ok(err)
+	_, err = w.hub.Edit(t.Context(), channel, "close-1", card, service.Message{Text: "done"})
+	w.ok(err)
+	_, err = w.hub.Send(t.Context(), channel, "text-1", service.Message{Text: "only cards have buttons"})
+	w.ok(err)
+	w.hub.Stop()
+	session.With(func() {
+		if len(session.Log) != 3 {
+			t.Error(session.Log)
+		}
+	})
 }
 
 // --- messages ----------------------------------------------------------------

@@ -44,6 +44,9 @@ type Hub struct {
 	news      func(News)
 	log       *slog.Logger
 
+	// How long a reaction can be taken back before it decides. Set it before Start.
+	UndoWithin time.Duration
+
 	// Ends with the process.
 	ctx  context.Context
 	stop context.CancelFunc
@@ -58,13 +61,15 @@ type Hub struct {
 type runner struct {
 	session service.Session
 	turns   *turns
-	cancel  context.CancelFunc
-	done    chan struct{}
+	// Only one thing at a time that isn't important.
+	spare  sync.Mutex
+	cancel context.CancelFunc
+	done   chan struct{}
 }
 
 func New(s *store.Store, providers map[string]service.Provider, news func(News), log *slog.Logger) *Hub {
 	ctx, stop := context.WithCancel(context.Background())
-	return &Hub{store: s, providers: providers, news: news, log: log, ctx: ctx, stop: stop, running: map[store.ID]*runner{}}
+	return &Hub{store: s, providers: providers, news: news, log: log, UndoWithin: undoWithin, ctx: ctx, stop: stop, running: map[store.ID]*runner{}}
 }
 
 // Start brings back all accounts. It doesn't wait for them to connect.
@@ -80,6 +85,8 @@ func (h *Hub) Start(ctx context.Context) error {
 		if err := h.run(account); err != nil {
 			h.log.Error("can't start account", "account", account.ID, "error", err)
 		}
+		// What was held when we stopped. It takes a moment to connect, too.
+		h.releaseLater(account.ID)
 	}
 	h.work.Go(h.housekeeping)
 	return nil
@@ -503,6 +510,7 @@ func (h *Hub) CleanUp(ctx context.Context) {
 		}
 	}
 	check("events", h.store.ForgetOldEvents(ctx))
+	h.releaseAll()
 	check("sign-ins", h.cleanLogins(ctx))
 	check("accounts", h.cleanAccounts(ctx))
 }

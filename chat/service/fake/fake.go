@@ -61,7 +61,7 @@ func (p *Provider) Open(account service.Account, vault service.Vault, listener s
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	s := &Session{Account: account, Vault: vault, Listener: listener, prepare: p.PrepareError, end: make(chan error, 1),
-		Refuse: map[string]string{}, In: map[string]bool{}}
+		Refuse: map[string]string{}, In: map[string]bool{}, Deleted: map[string]bool{}}
 	p.PrepareError = nil
 	p.Sessions[account.Name] = s
 	return s, nil
@@ -95,7 +95,12 @@ type Session struct {
 	Leaving func()
 	// For the next message.
 	SendError error
-	sent      int
+	// For all reactions, until it is nil again.
+	ReactError error
+	// Events that were deleted, and why we can't know.
+	Deleted     map[string]bool
+	ExistsError error
+	sent        int
 }
 
 // End has Run return.
@@ -159,6 +164,22 @@ func (s *Session) Send(_ context.Context, room, key string, message service.Mess
 
 func (s *Session) Edit(_ context.Context, room, key, messageID string, message service.Message) (string, error) {
 	return s.send("edit %s %s %s", room, messageID, strings.TrimSpace(message.Text+" "+message.URL))
+}
+
+func (s *Session) React(_ context.Context, room, key, messageID, emoji string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ReactError; err != nil {
+		return "", err
+	}
+	s.note("react %s %s %s", room, messageID, emoji)
+	return "reaction-" + key, nil
+}
+
+func (s *Session) Exists(_ context.Context, _, eventID string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.Deleted[eventID], s.ExistsError
 }
 
 func (s *Session) send(format string, args ...any) (string, error) {

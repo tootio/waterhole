@@ -281,6 +281,29 @@ func TestTalkingInAnEncryptedRoom(t *testing.T) {
 	if body := string(f.bodies["card-1"]); !strings.Contains(body, "ciphertext") || strings.Contains(body, "registration") {
 		t.Error("should be encrypted:", body)
 	}
+	reaction, err := s.React(t.Context(), room, "card-1-approve", messageID, "✅")
+	f.ok(err)
+	if body := string(f.bodies["card-1-approve"]); reaction != "$card-1-approve" ||
+		body != `{"m.relates_to":{"rel_type":"m.annotation","event_id":"$card-1","key":"✅"}}` {
+		t.Error(reaction, body)
+	}
+
+	f.with(func() {
+		f.events = map[string]any{
+			"$there": map[string]any{"type": "m.reaction", "event_id": "$there", "sender": alice, "content": map[string]any{"m.relates_to": map[string]any{"key": "✅"}}},
+			"$empty": map[string]any{"type": "m.reaction", "event_id": "$empty", "sender": alice, "content": map[string]any{}},
+			"$gone": map[string]any{"type": "m.reaction", "event_id": "$gone", "sender": alice, "content": map[string]any{"x": 1},
+				"unsigned": map[string]any{"redacted_because": map[string]any{"type": "m.room.redaction", "event_id": "$x"}}},
+		}
+		f.status["GET /event/$down"] = 502
+	})
+	for eventID, want := range map[string]bool{"$there": true, "$empty": false, "$gone": false, "$never": false} {
+		if exists, err := s.Exists(t.Context(), room, eventID); err != nil || exists != want {
+			t.Error(eventID, exists, err)
+		}
+	}
+	_, err = s.Exists(t.Context(), room, "$down")
+	kind(t, err, service.Unavailable, "")
 
 	// Alice answers. The key comes after the message, as it may.
 	f.ok(machine.ShareGroupSession(t.Context(), room, []id.UserID{bot}))
@@ -348,6 +371,20 @@ func TestWhatIsHeard(t *testing.T) {
 		"text " + alice + " $card spam, I think protected=false",
 		"text " + alice + " $card later protected=false reply=$card",
 	} {
+		if got := f.heard.next(t); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+
+	// Tapped again. Rooms differ in where they say what is gone; the bot's own don't count.
+	redaction := func(id, sender string, content map[string]any) map[string]any {
+		return map[string]any{"type": "m.room.redaction", "event_id": id, "sender": sender, "origin_server_ts": time.Now().UnixMilli(), "content": content}
+	}
+	old := redaction("$x1", alice, map[string]any{})
+	old["redacts"] = "$r"
+	gone := map[string]any{"type": "m.reaction", "event_id": "$r3", "sender": alice, "origin_server_ts": time.Now().UnixMilli(), "content": map[string]any{}}
+	f.syncs <- saying("2b", false, old, redaction("$x2", bot, map[string]any{"redacts": "$button"}), gone, redaction("$x3", alice, map[string]any{"redacts": "$r2"}))
+	for _, want := range []string{"taken back " + room + " $r", "reaction " + alice + "   protected=true", "taken back " + room + " $r2"} {
 		if got := f.heard.next(t); got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}

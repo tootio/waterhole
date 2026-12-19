@@ -365,7 +365,36 @@ func (s *Session) send(ctx context.Context, room, key string, content *event.Mes
 			return "", service.NewError(service.Unavailable, "The bot has not caught up with the room yet.")
 		}
 	}
-	sent, err := client.SendMessageEvent(ctx, id.RoomID(room), event.EventMessage, content, mautrix.ReqSendEvent{TransactionID: key})
+	return sendEvent(ctx, client, room, key, event.EventMessage, content)
+}
+
+// React is not encrypted: Matrix never does that.
+func (s *Session) React(ctx context.Context, room, key, messageID, emoji string) (string, error) {
+	client, err := s.ready()
+	if err != nil {
+		return "", err
+	}
+	return sendEvent(ctx, client, room, key, event.EventReaction, &event.ReactionEventContent{
+		RelatesTo: event.RelatesTo{Type: event.RelAnnotation, EventID: id.EventID(messageID), Key: emoji}})
+}
+
+func (s *Session) Exists(ctx context.Context, room, eventID string) (bool, error) {
+	client, err := s.ready()
+	if err != nil {
+		return false, err
+	}
+	found, err := client.GetEvent(ctx, id.RoomID(room), id.EventID(eventID))
+	if err = explain(err); service.Is(err, service.NotFound) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	// A deleted one is still there, but without its content.
+	return found != nil && found.Unsigned.RedactedBecause == nil && len(found.Content.Raw) > 0, nil
+}
+
+func sendEvent(ctx context.Context, client *mautrix.Client, room, key string, kind event.Type, content any) (string, error) {
+	sent, err := client.SendMessageEvent(ctx, id.RoomID(room), kind, content, mautrix.ReqSendEvent{TransactionID: key})
 	if err != nil {
 		return "", explain(err)
 	} else if sent.EventID == "" {
@@ -424,6 +453,7 @@ func newSyncer(session *Session) *syncer {
 	s.ParseErrorHandler = func(*event.Event, error) bool { return false }
 	s.OnEventType(event.EventReaction, s.happened)
 	s.OnEventType(event.EventMessage, s.happened)
+	s.OnEventType(event.EventRedaction, s.takenBack)
 	return s
 }
 
@@ -578,6 +608,20 @@ func (s *syncer) happened(ctx context.Context, e *event.Event) {
 		return
 	}
 	s.session.listener.Happened(ctx, out)
+}
+
+// takenBack hands on what was deleted. The homeserver has checked that they may. What
+// was deleted before we got to see it comes without its content, and so is nothing.
+func (s *syncer) takenBack(ctx context.Context, e *event.Event) {
+	// Where it says what was deleted depends on the room's version.
+	deleted := e.Redacts
+	if content, ok := e.Content.Parsed.(*event.RedactionEventContent); ok && deleted == "" {
+		deleted = content.Redacts
+	}
+	if ctx.Value(mautrix.SyncTokenContextKey) == "" || e.Sender == s.session.user || !valid(string(deleted), "$") {
+		return
+	}
+	s.session.listener.TakenBack(ctx, string(e.RoomID), string(deleted))
 }
 
 // valid: what a message refers to is up to its sender, and PostgreSQL refuses to

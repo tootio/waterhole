@@ -13,9 +13,12 @@
 
 <h2 class="<%= heading_class %>">Deciding in the chat</h2>
 <ul class="<%= list_class %>">
-  <li>React to a registration with ✅ or 👍 to approve it, or with ❌ or 👎 to reject it. Or reply to it with exactly
-    <code>approve</code>, <code>accept</code> or <code>reject</code>. The bot needs a few seconds.</li>
-  <li>There is no asking back, and taking the reaction away again doesn't undo the decision.</li>
+  <li>Tap the ✅ under a registration to approve it, or the ❌ to reject it. The bot puts them there, if the room lets it.
+    Reacting with 👍 or 👎 works as well. Or reply to it with exactly <code>approve</code>, <code>accept</code> or
+    <code>reject</code>.</li>
+  <li><strong>Tapped by accident?</strong> Tap it again within 10 seconds to take it back. After that the bot decides, without
+    asking, and taking the reaction away doesn't undo it. A reply decides right away.</li>
+  <li>If you react both ways, the bot waits until you take one back, for a day at most.</li>
   <li>The bot says when it doesn't understand another reaction, or a reply to one of its messages. Messages in a
     registration's thread that reply to no one are left alone, so you can talk it over there.</li>
   <li><strong>Link your account first.</strong> On the Chat bots page under My herd, choose “Link my chat account” and

@@ -75,6 +75,7 @@ func (s *Store) Age(t testing.TB) {
 		`UPDATE visits SET joined_at = joined_at - interval '1 day'`,
 		`UPDATE logins SET expires_at = expires_at - interval '1 day'`,
 		`UPDATE events SET created_at = created_at - interval '1 day'`,
+		`UPDATE held SET due_at = due_at - interval '1 day'`,
 	} {
 		if _, err := s.db.ExecContext(t.Context(), query); err != nil {
 			t.Fatal(err)

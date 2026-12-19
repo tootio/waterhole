@@ -62,19 +62,48 @@ func (t *turns) take(channel store.ID) error {
 
 // result looks at how it went: the service may have had enough.
 func (t *turns) result(channel store.ID, err error) {
-	var e *service.Error
-	if !errors.As(err, &e) || e.Kind != service.RateLimited {
-		return
-	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.pause(err) {
+		t.waiting[channel] = t.now()
+	}
+}
+
+// spare is for what isn't important. That goes when nobody else is waiting, and doesn't
+// queue: it must not keep a message waiting, nor count as its channel's turn.
+func (t *turns) spare() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := t.now()
+	if wait := t.notBefore.Sub(now); wait > 0 {
+		return tooEarly(wait)
+	}
+	for _, since := range t.waiting {
+		if now.Sub(since) <= keepPlace {
+			return tooEarly(comeBack)
+		}
+	}
+	return nil
+}
+
+func (t *turns) spareResult(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.pause(err)
+}
+
+// pause tells whether the service has had enough. With the lock held.
+func (t *turns) pause(err error) bool {
+	var e *service.Error
+	if !errors.As(err, &e) || e.Kind != service.RateLimited {
+		return false
+	}
 	if e.RetryAfter <= 0 {
 		e.RetryAfter = defaultPause
 	}
 	e.RetryAfter = min(e.RetryAfter, maxPause)
-	now := t.now()
-	t.notBefore = now.Add(e.RetryAfter)
-	t.waiting[channel] = now
+	t.notBefore = t.now().Add(e.RetryAfter)
+	return true
 }
 
 func tooEarly(wait time.Duration) error {

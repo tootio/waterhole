@@ -7,9 +7,14 @@ class NotesController < ApplicationController
 
   def create
     @registration_request = registration_requests_scope.find(params[:registration_request_id])
-    @note = @registration_request.notes.new(note_params.merge(moderator: current_moderator))
+    # The request first, as in #destroy: a reply's foreign keys would otherwise
+    # lock the note it answers before the request.
+    saved = @registration_request.with_lock do
+      @note = @registration_request.notes.new(note_params.merge(moderator: current_moderator))
+      @note.save
+    end
 
-    if @note.save
+    if saved
       respond_to do |format|
         # The note reaches everyone (including the author) via the broadcast, so
         # this response only resets the composer -- appending here too would
@@ -34,7 +39,9 @@ class NotesController < ApplicationController
   end
 
   def destroy
-    @note.destroy!
+    # Deleting a note also updates the request's notes_count. The request first,
+    # as in RegistrationRequest#purge!, or the two can deadlock.
+    @note.registration_request.with_lock { @note.destroy! }
     redirect_to registration_request_path(@note.registration_request)
   end
 

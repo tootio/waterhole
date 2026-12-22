@@ -149,13 +149,19 @@ class RegistrationRequest < ApplicationRecord
     # would outlive the evidence, still naming a person whose data is gone.
     counterparts = Flags.cross_instance_rules.flat_map { it.counterparts(self) }.uniq(&:id)
 
-    transaction do
+    # The request before anything hanging off it, the order Flags::Recompute locks
+    # them in: destroy! alone deletes the flags first and the request last, and
+    # deadlocks with a recompute running at the same time.
+    with_lock do
       PurgedRegistration.find_or_create_by!(instance_id:, mastodon_account_id:)
       PurgedRegistrationStat.record(self)
       destroy!
     end
 
     counterparts.each { RecomputeFlagsJob.perform_later(it) }
+  rescue ActiveRecord::RecordNotFound
+    # Purged by someone else since it was loaded, which a batch of the retention
+    # job can outlast. They recorded it and refreshed the counterparts.
   end
 
   def claim_stale? = claimed? && claimed_at < STALE_CLAIM_AFTER.ago

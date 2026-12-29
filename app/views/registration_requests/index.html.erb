@@ -26,6 +26,8 @@
 <% if current_instance.last_sync_error.present? %>
   <div class="mb-4 rounded border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
     <strong>Sync problem:</strong> <%= current_instance.last_sync_error %>
+    New signups may be missing here until a sync succeeds.
+    <%= link_to "Sync history", sync_runs_path, class: "underline" %>
   </div>
 <% end %>
 

@@ -51,7 +51,7 @@
   </label>
 
   <div class="flex gap-3">
-    <%= f.submit class: button_classes(:solid, "px-4 py-2 text-sm") %>
+    <%= f.submit keyword_rule.new_record? ? "Add watchword" : "Save", class: button_classes(:solid, "px-4 py-2 text-sm") %>
     <%= link_to "Cancel", keyword_rules_path, class: button_classes(:outline, "px-4 py-2 text-sm") %>
   </div>
 <% end %>

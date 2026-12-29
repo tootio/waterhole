@@ -1,60 +1,46 @@
 <% content_for :page_title, "About" %>
-<% content_for :description, "How #{Waterhole::Deployment.host} moderates Mastodon registrations with Waterhole, and how to bring your own instance's herd." %>
+<% content_for :description, "Waterhole shows your moderation team who is waiting to join your Mastodon instance, points out likely spammers, and sends your decision back." %>
 <% if (operator_mastodon_url = Waterhole::Deployment.operator_mastodon_url) %>
   <% content_for :head, tag.link(rel: "me", href: operator_mastodon_url) %>
 <% end %>
 
-<div class="relative isolate -mt-6 grid grid-cols-1 grid-rows-1">
-  <div class="relative col-start-1 row-start-1 -z-10 ml-[calc(50%-50vw+(var(--gutter-right)-var(--gutter-left))/2)] w-screen aspect-square sm:aspect-5/2 pb-6" aria-hidden="true">
-    <%= image_tag "/savanna-hero.svg", alt: "", class: "h-full w-full object-cover" %>
-    <div class="absolute inset-0 hidden dark:block dark:bg-stone-950/70"></div>
-  </div>
+<%# With a domain entered, the instructions are what matters, so they come first
+    and the introduction stays away. An anchor alone would not get people there:
+    Turbo loses it when the form's redirect is followed. %>
+<%= render "verifications/introduction" if @domain.blank? %>
 
-  <div class="col-start-1 row-start-1 mx-auto w-28 mt-8 sm:w-36 sm:mt-14 px-4" aria-hidden="true">
-    <%= image_tag "/mammoth-3d.webp", alt: "",
-          class: "pointer-events-none block w-full opacity-90 drop-shadow-xl" %>
-  </div>
+<div class="mx-auto max-w-2xl scroll-mt-6 <%= "mt-12" if @domain.blank? %>" id="bring-your-herd">
+  <% if @domain.present? %>
+    <h1 class="text-2xl font-semibold tracking-tight">Bring your herd</h1>
+    <p class="mt-2 text-stone-700 dark:text-stone-300">
+      These steps let your moderators in.
+      <%= link_to "What is Waterhole?", verification_path, class: "underline" %>
+    </p>
+  <% else %>
+    <h2 class="text-lg font-semibold tracking-tight">Bring your herd</h2>
+    <p class="mt-2 text-stone-700 dark:text-stone-300">
+      Someone who can change your domain's DNS settings has to let your
+      moderators in. If that isn't you, send them this page.
+    </p>
+    <ol class="mt-4 list-decimal space-y-2 pl-5 text-stone-700 dark:text-stone-300">
+      <% if Waterhole::Deployment.allowlist_only? %>
+        <li>
+          <strong>Ask to join.</strong> This Waterhole only takes in instances its
+          operator has added. The <%= link_to "imprint", imprint_path, class: "underline" %>
+          says how to reach them.
+        </li>
+      <% end %>
+      <li><strong>Enter your instance below</strong> and read the terms.</li>
+      <li><strong>Publish one DNS record.</strong> You get it ready to copy.</li>
+      <li><strong>Tell your applicants</strong> in your privacy policy. There is a text you can adapt.</li>
+      <li><strong>Sign in.</strong> Your moderators use their Mastodon accounts, and your queue appears here.</li>
+    </ol>
+  <% end %>
 
-  <div class="col-start-1 row-start-1 mx-auto w-full max-w-2xl px-4 pt-20 sm:pt-28">
-    <div class="rounded-3xl border border-white/60 bg-white/55 p-6 backdrop-blur-xl backdrop-saturate-150 drop-shadow-l dark:border-white/10 dark:bg-stone-900/55 sm:p-10">
-      <div class="text-center">
-        <h1 class="text-2xl font-semibold tracking-tight">About <%= Waterhole::Deployment.host %></h1>
-        <p class="mt-2 text-sm text-stone-600 dark:text-stone-300">
-          <%= ApplicationHelper::TAGLINE %>
-        </p>
-      </div>
-
-      <div class="mt-6 text-stone-700 dark:text-stone-300 text-xl [&>p]:my-2">
-        <p>
-          Herds that roam apart all come down to the same waterhole, and that is where they keep watch together.
-        </p>
-        <p>
-          <em>Waterhole</em> is that place for Mastodon instances that approve their signups by hand.
-        </p>
-        <p>
-          Each instance's moderation team gets its queue of pending registrations mirrored here, can claim requests so
-          nobody works the same one twice, discuss them in notes, and see advisory flags for the tracks spammers leave:
-          throwaway addresses, datacenter networks, templated reasons for joining, bursts of look-alike signups.
-        </p>
-        <p>
-          Instances that opt in also warn each other when the same newcomer is prowling around several herds, sharing
-          only the tracks, never the applicants' details. Every herd still decides for itself who joins: approvals and
-          rejections go back through each instance's own admin API, made by its own moderators.
-        </p>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="mx-auto max-w-2xl" id="bring-your-herd">
-  <h2 class="mt-8 text-lg font-semibold tracking-tight">Bring your herd</h2>
-  <p class="mt-2 text-stone-700 dark:text-stone-300">
-    Before your moderators can sign in, someone who controls your instance's DNS
-    has to allow coming down to this Waterhole.
-  </p>
-
+  <%# Not a "replace": Turbo would take that for a refresh of this page and keep
+      the scroll position, which is far down the introduction. %>
   <%= form_with url: verification_path, method: :post, class: "mt-6",
-        data: { turbo_action: "replace" } do |f| %>
+        data: { turbo_action: "advance" } do |f| %>
     <%= f.label :instance_domain, "Your instance", class: "block text-sm font-medium" %>
     <div class="mt-1 flex gap-2">
       <%= f.text_field :instance_domain, value: @domain, placeholder: "mastodon.example", required: true,
@@ -67,34 +53,30 @@
     <%= render "verifications/instructions", domain: @domain, signals: @signals, owner: @owner, admission: @admission %>
   <% else %>
     <%= turbo_frame_tag "verification_result", target: "_top" do %>
-      <div class="mt-8">
+      <div class="mt-12">
         <h2 class="text-lg font-semibold tracking-tight">This Waterhole</h2>
 
-        <dl class="mt-3 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 divide-y divide-stone-200 dark:divide-stone-800">
+        <dl class="mt-3 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 divide-y divide-stone-200 dark:divide-stone-800 text-sm">
           <div class="flex justify-between gap-4 px-4 py-3">
-            <dt class="text-stone-500 dark:text-stone-400">Version</dt>
-            <dd class="font-medium"><%= Waterhole::Deployment.version %></dd>
+            <dt class="text-stone-500 dark:text-stone-400">Address</dt>
+            <dd class="min-w-0 break-words font-medium"><%= Waterhole::Deployment.host %></dd>
           </div>
           <div class="flex justify-between gap-4 px-4 py-3">
-            <dt class="text-stone-500 dark:text-stone-400">Admission policy</dt>
-            <dd class="font-medium"><%= Waterhole::Deployment.policy_mode.humanize %></dd>
+            <dt class="text-stone-500 dark:text-stone-400">Who can join</dt>
+            <dd class="text-right font-medium">
+              <%= Waterhole::Deployment.allowlist_only? ? "Instances the operator has added" : "Any instance that isn't blocked" %>
+            </dd>
+          </div>
+          <div class="flex justify-between gap-4 px-4 py-3">
+            <dt class="text-stone-500 dark:text-stone-400">Version</dt>
+            <dd class="min-w-0 break-words font-medium"><%= Waterhole::Deployment.version %></dd>
           </div>
         </dl>
 
-        <p class="mt-3 text-xs text-stone-500 dark:text-stone-400">
-          <% if Waterhole::Deployment.allowlist_only? %>
-            Allowlist only: an instance may bring its herd here only once its domain has been added with
-            <code>bin/rails waterhole:herd:allow</code>.
-          <% else %>
-            Allow all: any instance publishing the DNS record may bring its herd here, except domains on
-            the blocklist below.
-          <% end %>
-        </p>
-
-        <h3 class="mt-6 text-sm font-semibold">Domain blocklist</h3>
+        <h3 class="mt-6 text-sm font-semibold">Blocked instances</h3>
         <p class="mt-2 text-sm text-stone-700 dark:text-stone-300">
-          Domains refused a herd here, whether blocked by the operator directly or synced from a shared
-          list such as IFTAS's DNI.
+          These domains can't join, because the operator blocked them or they are
+          on a shared list such as IFTAS's Do Not Interact list.
         </p>
 
         <%= render "shared/domain_blocklist", domain_policies: @domain_policies %>

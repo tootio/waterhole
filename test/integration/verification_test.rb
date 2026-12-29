@@ -6,6 +6,47 @@ class VerificationTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "the page says what Waterhole is, what happens to the data, and how to join" do
+    get verification_path
+
+    assert_select "h1", "Review Mastodon signups together"
+    assert_select "a[href=?]", "#bring-your-herd", text: "Bring your instance"
+    assert_select "main a[href=?]", new_session_path, text: "Sign in"
+    assert_select "dd", /#{Waterhole::Deployment.retention.in_days.to_i} days after the decision/
+    assert_select "#bring-your-herd ol li", 4
+    assert_select "code", { count: 0, text: /bin\/rails/ }
+  end
+
+  test "someone signed in is not offered to sign in" do
+    sign_in_as moderators(:avery)
+    get verification_path
+
+    assert_select "main a", { count: 0, text: "Sign in" }
+  end
+
+  test "with an allowlist, the first step is to ask the operator" do
+    ENV["WATERHOLE_POLICY_MODE"] = "allowlist_only"
+    get verification_path
+
+    assert_select "#bring-your-herd ol li", 5
+    assert_select "#bring-your-herd ol li:first-child", /Ask to join/
+    assert_select "dd", /Instances the operator has added/
+  ensure
+    ENV.delete("WATERHOLE_POLICY_MODE")
+  end
+
+  test "the page mentions chat bots only where they are available" do
+    get verification_path
+    assert_select "main", { count: 0, text: /Matrix|chat bot/ }
+
+    ENV["WATERHOLE_CHAT_BOTS"] = "true"
+    get verification_path
+    assert_select "p", /bot in your Matrix room/
+    assert_select "dd", /everyone in the chat room you choose/
+  ensure
+    ENV.delete("WATERHOLE_CHAT_BOTS")
+  end
+
   test "the about page links the operator's Mastodon account with rel=me, when set" do
     get verification_path
     assert_select "head link[rel=me]", count: 0
@@ -40,6 +81,9 @@ class VerificationTest < ActionDispatch::IntegrationTest
       assert_select "h2", { count: 0, text: "This Waterhole" }
       assert_select "h2", "1. Read the terms, and decide"
     end
+    assert_select "#bring-your-herd > ol", { count: 0 }, "the instructions replace the overview of the steps"
+    assert_select "h1", { count: 1, text: "Bring your herd" }, "the introduction must not push the instructions down"
+    assert_select "a[href=?]", verification_path, text: "What is Waterhole?"
   end
 
   # Turbo rejects a 200 HTML body for a form submission with

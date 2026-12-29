@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
+import { decisionInFlight } from "lib/decision_in_flight"
 import { isTyping } from "lib/typing"
 
 // Keyboard shortcuts for a single registration request's page:
@@ -30,7 +31,7 @@ export default class extends Controller {
     // The warning about a colleague's claim: a or r must not decide behind it.
     if (document.querySelector("dialog[open]")) return
     // A key held down must not work through the queue: these decide without asking.
-    if (event.repeat && ["a", "r"].includes(event.key)) return
+    if (["a", "r"].includes(event.key) && (event.repeat || decisionInFlight())) return
 
     switch (event.key) {
       case "k": if (this.hasPreviousUrlValue) Turbo.visit(this.previousUrlValue); break

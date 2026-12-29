@@ -9,7 +9,8 @@ class SendHeldDecisionJob < ApplicationJob
   def perform(decision)
     # False if it was undone or sent meanwhile, or if the moderator changed their
     # mind, which starts the wait over: that has a job of its own.
-    return unless decision.release!
+    # Either way the tray of whoever decided may still list it.
+    return decision.broadcast_undo_tray unless decision.release!
 
     # Retries itself, as its own job, while Mastodon can't be reached.
     PushDecisionJob.perform_now(decision)

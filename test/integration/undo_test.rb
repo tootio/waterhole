@@ -151,6 +151,52 @@ class UndoTest < ActionDispatch::IntegrationTest
     assert_match(/not responding/, streams.map(&:to_html).join)
   end
 
+  test "undoing updates the tray in other tabs" do
+    decide "reject"
+
+    streams = capture_turbo_stream_broadcasts([ @avery, :decisions ]) { delete registration_request_decision_path(@pending) }
+
+    assert_equal %w[undo_tray], streams.map { it["target"] }
+    assert_no_match @pending.username, streams.first.to_html
+  end
+
+  test "what was decided otherwise meanwhile leaves the tray" do
+    stub_decision(@instance, id: @pending.mastodon_account_id, action: "approve")
+    decide "reject"
+    post registration_request_decision_path(@pending, decision_action: "approve"), as: :json
+    assert_response :success
+
+    streams = capture_turbo_stream_broadcasts([ @avery, :decisions ]) { time_passes }
+
+    assert_equal %w[undo_tray], streams.map { it["target"] }
+    assert_equal "approved", @pending.reload.status
+  end
+
+  test "anyone can send a colleague's decision that is overdue" do
+    stub_decision(@instance, id: @pending.mastodon_account_id, action: "reject")
+    held_by(@blake).update!(due_at: 5.minutes.ago)
+
+    get registration_request_path(@pending)
+    assert_select "button", text: "Try now"
+    post registration_request_decision_path(@pending, decision_action: "reject", now: 1)
+
+    assert_equal "rejected", @pending.reload.status
+  end
+
+  test "an answer that nobody expected ends in a failure, not in silence" do
+    stub_request(:post, "#{@instance.base_url}/api/v1/admin/accounts/#{@pending.mastodon_account_id}/reject")
+      .to_return(status: 200, body: '{"id":', headers: { "Content-Type" => "application/json" })
+    decide "reject"
+
+    streams = capture_turbo_stream_broadcasts([ @avery, :decisions ]) do
+      assert_error_reported(Faraday::ParsingError) { time_passes }
+    end
+
+    assert @pending.reload.decision.state_failed?
+    assert_equal %w[decision_problems undo_tray], streams.map { it["target"] }.sort
+    assert_match(/Something went wrong in Waterhole/, streams.map(&:to_html).join)
+  end
+
   # --- a colleague's claim ---------------------------------------------------
 
   test "only a colleague's fresh claim asks before deciding" do
@@ -173,6 +219,16 @@ class UndoTest < ActionDispatch::IntegrationTest
 
     post registration_request_decision_path(@claimed, decision_action: "reject", despite_claim: 1)
     assert @claimed.reload.decision.state_held?
+  end
+
+  test "an outdated page says that the request is decided, not that it is claimed" do
+    held_by(@blake, @claimed)
+    decide "approve", @claimed
+    assert_match(/Blake already decided to reject/, flash[:alert])
+
+    @claimed.update!(status: "approved")
+    decide "reject", @claimed
+    assert_match(/already approved/, flash[:alert])
   end
 
   private

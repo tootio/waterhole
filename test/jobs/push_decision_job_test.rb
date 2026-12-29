@@ -56,6 +56,16 @@ class PushDecisionJobTest < ActiveSupport::TestCase
     assert_equal "rejected_elsewhere", @pending.reload.status
   end
 
+  test "a token revoked while asking about a 403 fails the decision instead of leaving it pending" do
+    stub_decision_forbidden(@instance, id: @pending.mastodon_account_id)
+    stub_request(:get, "#{@instance.base_url}/api/v1/admin/accounts/#{@pending.mastodon_account_id}")
+      .to_return(status: 401, body: "{}", headers: { "Content-Type" => "application/json" })
+
+    assert_error_reported(Mastodon::Unauthorized) { PushDecisionJob.perform_now(@decision) }
+
+    assert @decision.reload.state_failed?
+  end
+
   test "does nothing for a decision that already finished" do
     @decision.update!(state: "succeeded")
 

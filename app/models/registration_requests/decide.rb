@@ -34,7 +34,8 @@ module RegistrationRequests
       return refuse("failed", "Unknown action.") unless Decision::ACTIONS.include?(@action)
       return refuse("already_resolved", "This request is already #{@request.status.humanize.downcase}.") if @request.resolved?
 
-      held = @request.decision if @request.decision&.state_held?
+      # Not once it is overdue: whoever decided may be gone, and anyone can "Try now".
+      held = @request.decision if @request.decision&.state_held? && !@request.decision.overdue?
       if held && held.moderator_id != @moderator.id
         return refuse("already_resolved", "#{held.moderator.name} already decided to #{held.action} this.")
       end

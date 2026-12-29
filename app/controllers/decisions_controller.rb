@@ -54,6 +54,7 @@ class DecisionsController < ApplicationController
       redirect_to path, alert: "Only #{decision.moderator.name} can undo this."
     elsif decision.undo!
       decision.broadcast_change
+      decision.broadcast_undo_tray # for their other tabs
       redirect_to path, notice: "Undone. Nothing was sent to #{@registration_request.instance.domain}."
     else
       redirect_to path, alert: "Too late to undo: this was already sent to #{@registration_request.instance.domain}."
@@ -64,9 +65,10 @@ class DecisionsController < ApplicationController
 
   # The page warns about a colleague's claim and sends despite_claim along. If it
   # doesn't, the claim is newer than what the moderator was looking at. Bulk
-  # actions ask for themselves.
+  # actions ask for themselves. Where it is decided already, Hold says so.
   def claimed_meanwhile
     return if request.format.json? || params[:despite_claim].present? || params[:now].present?
+    return if @registration_request.resolved? || @registration_request.decision&.on_its_way?
     return unless @registration_request.being_reviewed_by_other_than?(current_moderator)
 
     "#{@registration_request.claimed_by.name} claimed this in the meantime. Decide again if you want to anyway."

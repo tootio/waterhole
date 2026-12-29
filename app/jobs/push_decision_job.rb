@@ -4,6 +4,12 @@
 class PushDecisionJob < ApplicationJob
   queue_as :default
 
+  # Anything else, and nothing retries it, so whoever decided has to hear of it.
+  # First, because the last one that matches an error handles it.
+  discard_on StandardError do |job, error|
+    PushDecisionJob.give_up_on_unexpected(job, error)
+  end
+
   # The blocks matter: without them an exhausted retry just re-raises and the
   # decision sits in "pending" forever while the UI keeps promising it is being
   # retried. A moderator has no way to tell a slow push from a dead one.
@@ -21,6 +27,17 @@ class PushDecisionJob < ApplicationJob
     return unless decision.respond_to?(:state_pending?) && decision.state_pending?
 
     record_failure(decision, "Gave up after #{job.executions} attempts: #{error.message}")
+  end
+
+  def self.give_up_on_unexpected(job, error)
+    decision = job.arguments.first
+    # Purged meanwhile, so there is nothing left to decide.
+    return unless decision.respond_to?(:state_pending?)
+
+    Rails.error.report(error, handled: true)
+    return unless decision.state_pending?
+
+    record_failure(decision, "Something went wrong in Waterhole while sending this. Check in Mastodon whether it went through.")
   end
 
   # Whoever decided has moved on, so the page alone won't tell them.

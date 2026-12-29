@@ -161,6 +161,12 @@ module RegistrationRequestsHelper
     tag.span label, class: "inline-flex rounded-full px-2 py-0.5 text-xs font-medium #{STATUS_STYLES.fetch(request.status, "bg-stone-100 dark:bg-stone-800")}"
   end
 
+  # What each filter is when it filters nothing, for filters_controller.js. Not
+  # the search, which is always in view, nor the sort, which hides nothing.
+  def queue_filter_defaults
+    %i[status claim email flag severity watchword].index_with { Array(RegistrationRequests::Query::DEFAULT[it]) }
+  end
+
   # Where a decision stands that Mastodon has not accepted, as long as the request
   # is still in the queue.
   def decision_state_label(request)

@@ -2,8 +2,7 @@ module ApplicationHelper
   SITE_NAME = "Waterhole"
 
   # The one-line description of the app. Also the copy under the wordmark on
-  # the sign-in and About pages, and the first line of README.md -- keep them
-  # in step.
+  # the sign-in page, and the first line of README.md -- keep them in step.
   TAGLINE = "Collaborative moderation for Mastodon registration requests."
 
   # Past this the exact number stops changing anyone's next move, and a wider

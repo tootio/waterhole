@@ -1,7 +1,8 @@
 #!/usr/bin/env ruby
 # Rebuilds the README hero (doc/assets/hero-{light,dark}.webp) from screenshots of
 # the running development app: a few screens, each as a desktop window with a
-# phone beside it, stepped through as an animated WebP per color scheme.
+# phone beside it, stepped through as an animated WebP per color scheme. One of
+# them is also the About page's picture (app/assets/images/about), as a still.
 #
 #   bin/dev                    # in another terminal
 #   bundle exec script/readme_hero [--scheme light|dark] [--only N] [--keep] [--no-reseed]
@@ -10,7 +11,7 @@
 # fresh and nothing you clicked around in shows up. It refuses to run if the
 # database holds anything but seed instances.
 #
-# Needs Chrome, ImageMagick (magick) and libwebp (img2webp).
+# Needs Chrome, ImageMagick (magick) and libwebp (img2webp, cwebp).
 
 require "optparse"
 require "fileutils"
@@ -31,7 +32,7 @@ require "selenium-webdriver"
 
 abort "Refusing outside development." unless Rails.env.development?
 
-%w[magick img2webp].each do |tool|
+%w[magick img2webp cwebp].each do |tool|
   system("command -v #{tool} > /dev/null") or abort "#{tool} not found (brew install imagemagick webp)."
 end
 
@@ -67,6 +68,9 @@ SIGN_IN_PATH = "/dev/sign_in?token=#{token}"
 # shows. A view is a path, or a path and JavaScript to run once it has loaded.
 SELECT_ALL = "document.querySelector('[data-bulk-select-target=all]').click()"
 SCROLL_TO_QUEUE = "scrollTo(0, document.querySelector('[data-bulk-select-target=all]').closest('div').offsetTop - 12)"
+# The phone shows the applicant details the desktop window cuts off, below the flags.
+SCROLL_TO_FLAGS = "scrollTo(0, [...document.querySelectorAll('h2')].find(h => h.textContent.trim() === 'Automated flags')" \
+                      ".closest('section').getBoundingClientRect().top + scrollY - 12)"
 # Enabling a browser needs a real push service, and the hours are what is new.
 NOTIFICATION_SETTINGS = <<~JS.squish
   document.querySelector('[aria-labelledby=push_this_browser]').remove();
@@ -76,11 +80,14 @@ JS
 SCENES = [
   { desktop: "/requests", mobile: [ "/requests", SCROLL_TO_QUEUE ] },
   { desktop: "/requests/#{claimed.id}", mobile: [ "/notifications", NOTIFICATION_SETTINGS ] },
-  { desktop: "/requests/#{datacenter.id}", mobile: "/requests/#{datacenter.id}" },
+  { desktop: "/requests/#{datacenter.id}", mobile: [ "/requests/#{datacenter.id}", SCROLL_TO_FLAGS ] },
   { desktop: [ "/requests?search=deliverability&sort=risk", SELECT_ALL ],
     mobile: [ "/requests?search=deliverability&sort=risk", "#{SELECT_ALL}; #{SCROLL_TO_QUEUE}" ] },
   { desktop: [ "/requests", "document.querySelector('a[href=\"/help/shortcuts\"]').click()" ], mobile: "/keyword_rules" }
 ].freeze
+
+# The scene the About page shows: a request with its flags and the decision.
+ABOUT_SCENE = 3
 
 # Tall enough that the window, scaled to WINDOW_WIDTH, leaves the same 48px
 # margin above and below it as to its left.
@@ -227,6 +234,11 @@ begin
     target = OUT_DIR.join("hero-#{scheme}.webp") if options[:only]
     system("img2webp", "-loop", "0", "-lossy", "-q", "80", "-m", "6", "-d", "3500",
            *frames.map(&:to_s), "-o", target.to_s, out: File::NULL, exception: true)
+    unless options[:only]
+      about = Rails.root.join("app/assets/images/about/request-#{scheme}.webp")
+      system("cwebp", "-quiet", "-q", "80", "-m", "6", frames[ABOUT_SCENE - 1].to_s, "-o", about.to_s, exception: true)
+      puts "  wrote #{about.relative_path_from(Rails.root)}"
+    end
     size = File.size(target)
     puts "  wrote #{target.relative_path_from(Rails.root)} (#{(size / 1024.0).round} KB)"
     warn "  that is heavy for a README image; consider fewer scenes or a lower -q" if size > 5 * 1024 * 1024

@@ -32,6 +32,40 @@ class DnsRecordTest < ApplicationSystemTestCase
     end
   end
 
+  # The form sits below a long introduction, which the instructions replace.
+  test "checking a domain shows the instructions from the top" do
+    instructions do
+      assert_selector "h1", text: "Bring your herd"
+      assert_selector "h2", text: "1. Read the terms, and decide"
+      assert_equal 0, evaluate_script("Math.round(window.scrollY)")
+    end
+  end
+
+  test "checking once more adds nothing to the history" do
+    stub_contact_account("another.example", "hosting")
+
+    instructions do
+      assert_selector "h1", text: "Bring your herd"
+      entries = evaluate_script("history.length")
+
+      fill_in "instance_domain", with: "another.example"
+      click_button "Check"
+
+      assert_selector "pre code", text: "_waterhole.another.example"
+      assert_equal entries, evaluate_script("history.length")
+    end
+  end
+
+  test "an address that can't be checked stays in the form, in view, with the reason" do
+    visit verification_path
+    fill_in "instance_domain", with: "mastodon.example:3000"
+    click_button "Check"
+
+    assert_selector "[role=alert]", text: "standard HTTPS port"
+    assert_field "instance_domain", with: "mastodon.example:3000"
+    assert evaluate_script("(box => box.top >= 0 && box.bottom <= innerHeight)(document.querySelector('[role=alert]').getBoundingClientRect())")
+  end
+
   test "the record follows both choices as they change" do
     instructions do
       assert_record(owner: "hosting")

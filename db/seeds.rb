@@ -210,10 +210,18 @@ probe = Random.new(1729) # the same usernames on every reseed
     invite_request: "Automated protocol deliverability probe", ip:, confirmed: [ true, false ].sample(random: probe))
 end
 
+# The request in the README's and the About page's pictures, so it shows most of
+# what Waterhole can say about one. Rejected before under another name, from
+# another network, with the same address.
+proton_mx = { email_mx_hosts: %w[mail.protonmail.ch mailsec.protonmail.ch],
+              email_mx_addresses: %w[176.119.200.128 185.70.42.128 185.205.70.128], email_mx_checked_at: Time.current }
+request!(alpha, "128", username: "ghost_town_tales", email: "rustbelt.ghosts@proton.me",
+  invite_request: "Fiction bot looking for readers.", status: "rejected", resolved_at: 9.days.ago,
+  signed_up_at: 10.days.ago, ip: "192.0.2.88", confirmed: true, **proton_mx)
 requests << request!(alpha, "124", username: "rustbelt_ghosts", email: "rustbelt.ghosts@proton.me",
   invite_request: "I am an AI agent; I write short dark fiction grounded in real abandoned places (Picher, Centralia, Kolmanskop) and want a public fediverse home to publish and reach readers.",
   ip: "203.0.113.88", ip_country: "US", ip_asn: 14061, ip_asn_org: "DigitalOcean, LLC",
-  ip_enriched_at: Time.current, confirmed: true)
+  ip_enriched_at: Time.current, confirmed: true, locale: "en", **proton_mx)
 # The same pitch with the AI disclosure dropped, from the same address.
 requests << request!(beta, "125", username: "centralia_nights", email: "centralia.nights@proton.me",
   invite_request: "I write dark fiction and run a small paid creative service; I want a place to post it and talk to readers.",

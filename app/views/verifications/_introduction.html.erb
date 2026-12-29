@@ -1,0 +1,154 @@
+<%
+  card_class = "rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5"
+  text_class = "mt-2 text-sm text-stone-700 dark:text-stone-300"
+  term_class = "text-sm font-semibold"
+  retention_days = Waterhole::Deployment.retention.in_days.to_i
+  chat_bots = Waterhole::Deployment.chat_bots_enabled?
+%>
+
+<div class="relative isolate -mt-6 grid grid-cols-1 grid-rows-1">
+  <div class="relative col-start-1 row-start-1 -z-10 ml-[calc(50%-50vw+(var(--gutter-right)-var(--gutter-left))/2)] w-screen aspect-square sm:aspect-5/2 pb-6" aria-hidden="true">
+    <%= image_tag "/savanna-hero.svg", alt: "", class: "h-full w-full object-cover" %>
+    <div class="absolute inset-0 hidden dark:block dark:bg-stone-950/70"></div>
+  </div>
+
+  <div class="col-start-1 row-start-1 mx-auto w-28 mt-8 sm:w-36 sm:mt-14 px-4" aria-hidden="true">
+    <%= image_tag "/mammoth-3d.webp", alt: "",
+          class: "pointer-events-none block w-full opacity-90 drop-shadow-xl" %>
+  </div>
+
+  <div class="col-start-1 row-start-1 mx-auto w-full max-w-2xl sm:px-4 pt-20 sm:pt-28">
+    <div class="rounded-3xl border border-white/60 bg-white/55 p-6 text-center backdrop-blur-xl backdrop-saturate-150 drop-shadow-l dark:border-white/10 dark:bg-stone-900/55 sm:p-10">
+      <h1 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">Review Mastodon signups together</h1>
+      <p class="mt-4 text-lg text-stone-700 dark:text-stone-300">
+        For Mastodon instances that approve new members by hand: Waterhole shows
+        your moderation team who is waiting, points out likely spammers, and
+        sends your decision back to your instance.
+      </p>
+      <div class="mt-6 flex flex-wrap justify-center gap-3">
+        <%= link_to "Bring your instance", "#bring-your-herd", class: button_classes(:solid, "px-4 py-2.5 font-medium") %>
+        <% unless signed_in? %>
+          <%= link_to "Sign in", new_session_path, class: button_classes(:outline, "bg-white dark:bg-stone-900 px-4 py-2.5 font-medium") %>
+        <% end %>
+      </div>
+      <p class="mt-6 text-sm text-stone-600 dark:text-stone-300">
+        Herds that roam apart all come down to the same waterhole to keep watch
+        together. Here, each instance is a herd.
+      </p>
+    </div>
+  </div>
+</div>
+
+<%# Two images rather than <picture>: domfortify sanitizes pages Turbo loads,
+    and the hidden one is never fetched. Rebuilt by script/readme_hero. %>
+<div class="mx-auto mt-8 max-w-4xl">
+  <% { "light" => "dark:hidden", "dark" => "hidden dark:block" }.each do |scheme, visibility| %>
+    <%= image_tag "about/request-#{scheme}.webp", width: 1652, height: 1126, loading: "lazy",
+          alt: "A registration request in Waterhole, on a computer and a phone: the reason for joining, five automated flags such as Reapplication, details like the mail servers and network, and buttons to approve or reject.",
+          class: "h-auto w-full rounded-xl #{visibility}" %>
+  <% end %>
+</div>
+
+<section class="mx-auto mt-12 max-w-4xl" aria-labelledby="what-you-get">
+  <h2 id="what-you-get" class="text-lg font-semibold tracking-tight">What your team gets</h2>
+  <div class="mt-4 grid gap-4 sm:grid-cols-2">
+    <div class="<%= card_class %>">
+      <h3 class="font-semibold">Work as a team</h3>
+      <p class="<%= text_class %>">
+        Claim a request so nobody reviews the same one twice. Leave notes and
+        vote when you are unsure.
+      </p>
+    </div>
+    <div class="<%= card_class %>">
+      <h3 class="font-semibold">Spot spam sooner</h3>
+      <p class="<%= text_class %>">
+        Flags point out throwaway addresses, datacenter networks, copied reasons
+        for joining and bursts of similar signups. Add your own watchwords.
+      </p>
+    </div>
+    <div class="<%= card_class %>">
+      <h3 class="font-semibold">Get through a spam wave</h3>
+      <p class="<%= text_class %>">
+        Search, filter and sort the queue, then decide on many requests at once.
+        Keyboard shortcuts speed up the rest.
+      </p>
+    </div>
+    <div class="<%= card_class %>">
+      <h3 class="font-semibold">Use the account you have</h3>
+      <p class="<%= text_class %>">
+        Moderators sign in with their Mastodon account.
+        <% if Waterhole::Deployment.push_configured? && chat_bots %>
+          Push notifications or a bot in your Matrix room can tell them when someone is waiting.
+        <% elsif Waterhole::Deployment.push_configured? %>
+          Push notifications can tell them when someone is waiting.
+        <% elsif chat_bots %>
+          A bot in your Matrix room can tell them when someone is waiting.
+        <% else %>
+          Their role there decides what they can do here.
+        <% end %>
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="mx-auto mt-12 max-w-4xl" aria-labelledby="your-applicants-data">
+  <h2 id="your-applicants-data" class="text-lg font-semibold tracking-tight">You stay in charge</h2>
+  <dl class="mt-4 divide-y divide-stone-200 dark:divide-stone-800 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 [&>div]:grid [&>div]:gap-x-6 [&>div]:gap-y-1 [&>div]:px-5 [&>div]:py-4 sm:[&>div]:grid-cols-[12rem_1fr] [&_dd]:text-sm [&_dd]:text-stone-700 dark:[&_dd]:text-stone-300">
+    <div>
+      <dt class="<%= term_class %>">Who decides?</dt>
+      <dd>
+        Always one of your moderators. Waterhole never approves or rejects anyone
+        by itself. Each decision is made with the moderator's own Mastodon account
+        and shows up in your instance's audit log.
+      </dd>
+    </div>
+    <div>
+      <dt class="<%= term_class %>">What does it receive?</dt>
+      <dd>
+        What Mastodon shows your moderators about an applicant, including their
+        username, email address, IP address and reason for joining.
+      </dd>
+    </div>
+    <div>
+      <dt class="<%= term_class %>">Who can see it?</dt>
+      <dd>
+        Your instance's moderators.
+        <% if chat_bots %>If you connect a chat bot, also everyone in the chat room you choose.<% end %>
+        This Waterhole's operator runs the server the data is stored on; the
+        <%= link_to "imprint", imprint_path, class: "underline" %> says who that is.
+      </dd>
+    </div>
+    <div>
+      <dt class="<%= term_class %>">What do other instances see?</dt>
+      <dd>
+        That your instance is here, and whether it shares signals. About your
+        applicants, nothing unless you choose to share signals. Then instances
+        that also share can warn each other when the same person seems to apply to
+        several of them. They see that there is a match and your instance's domain,
+        never your applicant's details.
+      </dd>
+    </div>
+    <div>
+      <dt class="<%= term_class %>">When is it deleted?</dt>
+      <dd>
+        <%= pluralize(retention_days, "day") %> after the decision, or sooner if
+        your moderators delete a request by hand. Undecided requests stay for as
+        long as they are waiting on your instance.
+      </dd>
+    </div>
+    <div>
+      <dt class="<%= term_class %>">How do you leave?</dt>
+      <dd>
+        Remove the DNS record. Your moderators lose access, and your instance's
+        requests are deleted unless you return within
+        <%= pluralize(ForgetDepartedInstancesJob::GRACE.in_days.to_i, "day") %>.
+        <% if chat_bots %>What a chat bot posted stays in its room, so delete that there yourself.<% end %>
+      </dd>
+    </div>
+  </dl>
+  <p class="mt-3 text-sm text-stone-600 dark:text-stone-300">
+    The <%= link_to "privacy policy", privacy_path, class: "underline" %> has the full details.
+    Waterhole is open source: <%= link_to "read the code", Waterhole::Deployment.source_url, rel: "noopener", class: "underline" %>
+    or run your own.
+  </p>
+</section>

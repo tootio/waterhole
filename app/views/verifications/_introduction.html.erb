@@ -121,10 +121,11 @@
     <div>
       <dt class="<%= term_class %>">What do other instances see?</dt>
       <dd>
-        Nothing, unless you choose to share signals. Then instances that also
-        share can warn each other when the same person seems to apply to several
-        of them. They see that there is a match and your instance's domain, never
-        your applicant's details.
+        That your instance is here, and whether it shares signals. About your
+        applicants, nothing unless you choose to share signals. Then instances
+        that also share can warn each other when the same person seems to apply to
+        several of them. They see that there is a match and your instance's domain,
+        never your applicant's details.
       </dd>
     </div>
     <div>
@@ -141,6 +142,7 @@
         Remove the DNS record. Your moderators lose access, and your instance's
         requests are deleted unless you return within
         <%= pluralize(ForgetDepartedInstancesJob::GRACE.in_days.to_i, "day") %>.
+        <% if chat_bots %>What a chat bot posted stays in its room, so delete that there yourself.<% end %>
       </dd>
     </div>
   </dl>

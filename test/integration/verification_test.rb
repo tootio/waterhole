@@ -13,6 +13,7 @@ class VerificationTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", "#bring-your-herd", text: "Bring your instance"
     assert_select "main a[href=?]", new_session_path, text: "Sign in"
     assert_select "dd", /#{Waterhole::Deployment.retention.in_days.to_i} days after the decision/
+    assert_select "dd", /That your instance is here, and whether it shares signals/
     assert_select "#bring-your-herd ol li", 4
     assert_select "code", { count: 0, text: /bin\/rails/ }
   end
@@ -43,6 +44,7 @@ class VerificationTest < ActionDispatch::IntegrationTest
     get verification_path
     assert_select "p", /bot in your Matrix room/
     assert_select "dd", /everyone in the chat room you choose/
+    assert_select "dd", /What a chat bot posted stays in its room/
   ensure
     ENV.delete("WATERHOLE_CHAT_BOTS")
   end
@@ -96,6 +98,31 @@ class VerificationTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
     assert_redirected_to verification_path(instance_domain: "example.social", anchor: "bring-your-herd")
+  end
+
+  test "an address that can't be checked comes back with the reason" do
+    { "mastodon.example:3000" => /standard HTTPS port/, "https://" => /Enter your instance's domain/, " " => /Enter your instance's domain/ }.each do |entered, reason|
+      post verification_path, params: { instance_domain: entered }
+
+      assert_response :unprocessable_entity
+      assert_select "#bring-your-herd p[role=alert]", reason
+      assert_select "#bring-your-herd input[name=instance_domain][aria-invalid=true][autofocus]" do |(field)|
+        assert_equal entered.strip, field["value"].to_s
+      end
+      assert_select "h2", "This Waterhole"
+    end
+  end
+
+  test "an instance the operator refuses is not told that the steps let it in" do
+    get verification_path, params: { instance_domain: domain_policies(:blocked_spam).domain }
+    assert_select "#bring-your-herd > p", /hasn't let \S+ in\. The steps below\s+only work once they do/
+    assert_select "#bring-your-herd > p", { count: 0, text: /These steps let your moderators in/ }
+
+    ENV["WATERHOLE_POLICY_MODE"] = "allowlist_only"
+    get verification_path, params: { instance_domain: "newcomer.example" }
+    assert_select "#bring-your-herd > p", /hasn't let newcomer\.example in\./
+  ensure
+    ENV.delete("WATERHOLE_POLICY_MODE")
   end
 
   # :domain is a reserved url_for option -- it sets the URL's own domain -- so

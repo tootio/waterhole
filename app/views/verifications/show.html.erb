@@ -13,7 +13,13 @@
   <% if @domain.present? %>
     <h1 class="text-2xl font-semibold tracking-tight">Bring your herd</h1>
     <p class="mt-2 text-stone-700 dark:text-stone-300">
-      These steps let your moderators in.
+      <% if @admission.policy_refusal? %>
+        <%# Why is in the last step. %>
+        Whoever runs this Waterhole hasn't let <%= @domain %> in. The steps below
+        only work once they do.
+      <% else %>
+        These steps let your moderators in.
+      <% end %>
       <%= link_to "What is Waterhole?", verification_path, class: "underline" %>
     </p>
   <% else %>
@@ -37,13 +43,21 @@
     </ol>
   <% end %>
 
-  <%# Not a "replace": Turbo would take that for a refresh of this page and keep
-      the scroll position, which is far down the introduction. %>
+  <%# From the introduction not a "replace": Turbo would take that for a refresh
+      of this page and keep the scroll position, which is far down. After that it
+      is one, or checking again would add to the history each time. %>
   <%= form_with url: verification_path, method: :post, class: "mt-6",
-        data: { turbo_action: "advance" } do |f| %>
+        data: { turbo_action: @domain.present? ? "replace" : "advance" } do |f| %>
     <%= f.label :instance_domain, "Your instance", class: "block text-sm font-medium" %>
+    <%# Above the field: the scroll position stays, so below it could be off screen. %>
+    <% if @problem %>
+      <p id="instance_domain_problem" class="mt-1 text-sm text-red-700 dark:text-red-400" role="alert"><%= @problem %></p>
+    <% end %>
     <div class="mt-1 flex gap-2">
-      <%= f.text_field :instance_domain, value: @domain, placeholder: "mastodon.example", required: true,
+      <%# Focused when there is something to correct, which without JavaScript is
+          also what brings the form into view. %>
+      <%= f.text_field :instance_domain, value: @domain.presence || @entered, placeholder: "mastodon.example", required: true,
+            autofocus: @problem.present?, aria: ({ invalid: true, describedby: "instance_domain_problem" } if @problem),
             class: "min-w-0 flex-1 rounded border border-stone-300 dark:border-stone-700 px-3 py-2" %>
       <%= f.submit "Check", class: button_classes(:solid, "px-4 py-2") %>
     </div>

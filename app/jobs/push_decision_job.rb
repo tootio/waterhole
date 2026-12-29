@@ -1,5 +1,6 @@
-# Retry path only. The happy path is inline in RegistrationRequests::Decide, because the
-# moderator is waiting for the answer.
+# Sends a decision that nobody is waiting for: one whose time to undo is over
+# (SendHeldDecisionJob), and one that Mastodon was not there for
+# (RegistrationRequests::Decide, which otherwise sends it inline).
 class PushDecisionJob < ApplicationJob
   queue_as :default
 
@@ -19,9 +20,14 @@ class PushDecisionJob < ApplicationJob
     decision = job.arguments.first
     return unless decision.respond_to?(:state_pending?) && decision.state_pending?
 
-    decision.update(state: "failed",
-      error_message: "Gave up after #{job.executions} attempts: #{error.message}")
-    decision.registration_request.broadcast_refresh_later
+    record_failure(decision, "Gave up after #{job.executions} attempts: #{error.message}")
+  end
+
+  # Whoever decided has moved on, so the page alone won't tell them.
+  def self.record_failure(decision, message)
+    decision.update!(state: "failed", error_message: message)
+    decision.broadcast_change
+    decision.report_problem("Could not #{decision.action} @#{decision.registration_request.username}: #{message}")
   end
 
   def perform(decision)
@@ -44,10 +50,10 @@ class PushDecisionJob < ApplicationJob
     apply_outcome(decision, request, Mastodon::DecisionOutcome.gone(request.deleted_upstream_status))
   rescue Mastodon::Unprocessable => e
     Rails.error.report(e, handled: true)
-    decision.update!(state: "failed", error_message: e.message)
+    self.class.record_failure(decision, e.message)
   rescue Mastodon::Unauthorized => e
     decision.moderator.invalidate_token!
-    decision.update!(state: "failed", error_message: e.message)
+    self.class.record_failure(decision, "Your Mastodon token was rejected. Please sign in again.")
   end
 
   private
@@ -56,8 +62,9 @@ class PushDecisionJob < ApplicationJob
     if outcome.conflict?
       decision.update!(state: "conflict", error_message: outcome.message)
       request.update!(status: outcome.status, resolved_at: Time.current)
+      decision.report_problem("@#{request.username}: #{outcome.message}")
     else
-      decision.update!(state: "failed", error_message: outcome.message)
+      self.class.record_failure(decision, outcome.message)
     end
   end
 end

@@ -1,6 +1,9 @@
 require "test_helper"
 
 class DecisionsTest < ActionDispatch::IntegrationTest
+  # Most of these send right away (now: 1, the "Try now" button), to see what
+  # comes of Mastodon's answers. For decisions held first, see undo_test.rb.
+
   setup do
     @moderator = moderators(:avery)
     @pending = registration_requests(:pending_alpha)
@@ -11,7 +14,7 @@ class DecisionsTest < ActionDispatch::IntegrationTest
   test "approving pushes to Mastodon and records who decided" do
     stub_decision(@instance, id: @pending.mastodon_account_id, action: "approve")
 
-    post registration_request_decision_path(@pending, decision_action: "approve")
+    post registration_request_decision_path(@pending, decision_action: "approve", now: 1)
 
     assert_equal "approved", @pending.reload.status
     decision = @pending.decision
@@ -22,7 +25,7 @@ class DecisionsTest < ActionDispatch::IntegrationTest
   test "rejecting pushes to Mastodon" do
     stub_decision(@instance, id: @pending.mastodon_account_id, action: "reject")
 
-    post registration_request_decision_path(@pending, decision_action: "reject")
+    post registration_request_decision_path(@pending, decision_action: "reject", now: 1)
 
     assert_equal "rejected", @pending.reload.status
   end
@@ -34,7 +37,7 @@ class DecisionsTest < ActionDispatch::IntegrationTest
     stub_admin_account(@instance, id: @pending.mastodon_account_id,
       body: { "id" => @pending.mastodon_account_id, "approved" => true })
 
-    post registration_request_decision_path(@pending, decision_action: "approve")
+    post registration_request_decision_path(@pending, decision_action: "approve", now: 1)
 
     assert_equal "approved_elsewhere", @pending.reload.status
     assert @pending.decision.state_conflict?
@@ -46,7 +49,7 @@ class DecisionsTest < ActionDispatch::IntegrationTest
     stub_admin_account(@instance, id: @pending.mastodon_account_id,
       body: { "id" => @pending.mastodon_account_id, "approved" => false })
 
-    post registration_request_decision_path(@pending, decision_action: "approve")
+    post registration_request_decision_path(@pending, decision_action: "approve", now: 1)
 
     assert_equal "pending", @pending.reload.status, "nothing happened upstream, so nothing should change here"
     assert @pending.decision.state_failed?
@@ -59,7 +62,7 @@ class DecisionsTest < ActionDispatch::IntegrationTest
     stub_decision(@instance, id: @pending.mastodon_account_id, action: "approve", status: 404,
       body: { "error" => "Record not found" })
 
-    post registration_request_decision_path(@pending, decision_action: "approve")
+    post registration_request_decision_path(@pending, decision_action: "approve", now: 1)
 
     assert_redirected_to registration_request_path(@pending)
     assert_equal "rejected_elsewhere", @pending.reload.status
@@ -72,7 +75,7 @@ class DecisionsTest < ActionDispatch::IntegrationTest
     stub_decision(@instance, id: @pending.mastodon_account_id, action: "reject", status: 404,
       body: { "error" => "Record not found" })
 
-    post registration_request_decision_path(@pending, decision_action: "reject")
+    post registration_request_decision_path(@pending, decision_action: "reject", now: 1)
 
     assert_equal "expired", @pending.reload.status
     assert_match(/never confirmed/, flash[:alert])
@@ -115,7 +118,7 @@ class DecisionsTest < ActionDispatch::IntegrationTest
     stub_decision(@instance, id: @pending.mastodon_account_id, action: "approve", status: 422,
       body: { "error" => "Validation failed" })
 
-    post registration_request_decision_path(@pending, decision_action: "approve")
+    post registration_request_decision_path(@pending, decision_action: "approve", now: 1)
 
     assert_redirected_to registration_request_path(@pending)
     assert @pending.decision.reload.state_failed?
@@ -128,7 +131,7 @@ class DecisionsTest < ActionDispatch::IntegrationTest
       .to_timeout
 
     assert_enqueued_with(job: PushDecisionJob) do
-      post registration_request_decision_path(@pending, decision_action: "approve")
+      post registration_request_decision_path(@pending, decision_action: "approve", now: 1)
     end
 
     assert @pending.decision.state_pending?
@@ -141,12 +144,12 @@ class DecisionsTest < ActionDispatch::IntegrationTest
   test "a decision whose push failed can be tried again" do
     stub_request(:post, "#{@instance.base_url}/api/v1/admin/accounts/#{@pending.mastodon_account_id}/approve")
       .to_timeout
-    post registration_request_decision_path(@pending, decision_action: "approve")
+    post registration_request_decision_path(@pending, decision_action: "approve", now: 1)
     assert @pending.reload.decision.state_pending?
 
     # Mastodon is back.
     stub_decision(@instance, id: @pending.mastodon_account_id, action: "approve")
-    post registration_request_decision_path(@pending, decision_action: "approve")
+    post registration_request_decision_path(@pending, decision_action: "approve", now: 1)
 
     assert_equal "approved", @pending.reload.status
     assert @pending.decision.state_succeeded?
@@ -157,10 +160,10 @@ class DecisionsTest < ActionDispatch::IntegrationTest
   test "a moderator can switch a stuck approve to a reject" do
     stub_request(:post, "#{@instance.base_url}/api/v1/admin/accounts/#{@pending.mastodon_account_id}/approve")
       .to_timeout
-    post registration_request_decision_path(@pending, decision_action: "approve")
+    post registration_request_decision_path(@pending, decision_action: "approve", now: 1)
 
     stub_decision(@instance, id: @pending.mastodon_account_id, action: "reject")
-    post registration_request_decision_path(@pending, decision_action: "reject")
+    post registration_request_decision_path(@pending, decision_action: "reject", now: 1)
 
     assert_equal "rejected", @pending.reload.status
   end
@@ -168,7 +171,7 @@ class DecisionsTest < ActionDispatch::IntegrationTest
   test "an already-resolved request cannot be decided again" do
     @pending.update!(status: "approved", resolved_at: Time.current)
 
-    post registration_request_decision_path(@pending, decision_action: "reject")
+    post registration_request_decision_path(@pending, decision_action: "reject", now: 1)
 
     assert_nil @pending.reload.decision
     assert_match(/already/, flash[:alert])
@@ -182,27 +185,23 @@ class DecisionsTest < ActionDispatch::IntegrationTest
 
   test "approve and advance redirects to the next request in the list, not back to this one" do
     claimed_alpha = registration_requests(:claimed_alpha) # next after pending_alpha, newest first
-    stub_decision(@instance, id: @pending.mastodon_account_id, action: "approve")
 
     post registration_request_decision_path(@pending, decision_action: "approve", advance: 1)
 
-    assert_equal "approved", @pending.reload.status
+    assert @pending.reload.decision.state_held?
     assert_redirected_to registration_request_path(claimed_alpha)
   end
 
   test "approve and advance on the last request in the list falls back to the queue" do
     jules_alpha = registration_requests(:jules_alpha) # last in the default (newest-first, pending) list
-    stub_decision(@instance, id: jules_alpha.mastodon_account_id, action: "approve")
 
     post registration_request_decision_path(jules_alpha, decision_action: "approve", advance: 1)
 
-    assert_equal "approved", jules_alpha.reload.status
+    assert jules_alpha.reload.decision.state_held?
     assert_redirected_to registration_requests_path
   end
 
   test "a plain approve without advance still redirects back to this request" do
-    stub_decision(@instance, id: @pending.mastodon_account_id, action: "approve")
-
     post registration_request_decision_path(@pending, decision_action: "approve")
 
     assert_redirected_to registration_request_path(@pending)
@@ -230,11 +229,10 @@ class DecisionsTest < ActionDispatch::IntegrationTest
   test "reject and advance follows the filter carried on the button, landing on the right next request" do
     jules_alpha   = registration_requests(:jules_alpha)   # oldest, so first under sort: oldest
     claimed_alpha = registration_requests(:claimed_alpha) # next after jules_alpha under sort: oldest
-    stub_decision(@instance, id: jules_alpha.mastodon_account_id, action: "reject")
 
     post registration_request_decision_path(jules_alpha, decision_action: "reject", advance: 1, sort: "oldest")
 
-    assert_equal "rejected", jules_alpha.reload.status
+    assert jules_alpha.reload.decision.state_held?
     assert_redirected_to registration_request_path(claimed_alpha, sort: "oldest")
   end
 

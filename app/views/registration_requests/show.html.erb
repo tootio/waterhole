@@ -1,5 +1,9 @@
 <% content_for :page_title, "@#{@registration_request.username}" %>
 
+<%# Going back after "approve and next" has to show that this is decided, not the
+    page as it was before. %>
+<% content_for :head, tag.meta(name: "turbo-cache-control", content: "no-cache") %>
+
 <%# Per-request stream: notes append, and claim/decision/vote changes refresh. %>
 <%= turbo_stream_from @registration_request %>
 

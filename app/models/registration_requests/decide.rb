@@ -8,7 +8,7 @@ module RegistrationRequests
   class Decide
     PUSH_TIMEOUT = 10
 
-    # outcome: "succeeded", "queued", "conflict", "failed", "unauthorized" or
+    # outcome: "held" (see Hold), "succeeded", "queued", "conflict", "failed", "unauthorized" or
     # "already_resolved", with a message for whoever decided.
     #
     # rate_limit is only known once Mastodon answered; retry_after only when it
@@ -19,6 +19,7 @@ module RegistrationRequests
 
       def succeeded? = outcome == "succeeded"
       def queued? = outcome == "queued"
+      def held? = outcome == "held"
     end
 
     def self.call(request, moderator:, action:) = new(request, moderator, action.to_s).call
@@ -32,6 +33,11 @@ module RegistrationRequests
     def call
       return refuse("failed", "Unknown action.") unless Decision::ACTIONS.include?(@action)
       return refuse("already_resolved", "This request is already #{@request.status.humanize.downcase}.") if @request.resolved?
+
+      held = @request.decision if @request.decision&.state_held?
+      if held && held.moderator_id != @moderator.id
+        return refuse("already_resolved", "#{held.moderator.name} already decided to #{held.action} this.")
+      end
 
       @decision = build_decision
       return refuse("failed", @decision.errors.full_messages.to_sentence) unless @decision.persisted?

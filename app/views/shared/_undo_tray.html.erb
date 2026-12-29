@@ -1,0 +1,20 @@
+<%# This moderator's decisions that can still be undone, the latest first. On
+    every page, as "approve and next" leaves the one it was made on. Rendered from
+    the background as well (Decision#broadcast_undo_tray), so without Current. %>
+<div id="undo_tray" role="status" class="space-y-2">
+  <% moderator.decisions.state_held.includes(:registration_request).order(due_at: :desc).each do |decision| %>
+    <% username = decision.registration_request.username %>
+    <div data-controller="undo" data-undo-seconds-value="<%= (decision.due_at - Time.current).round(2) %>"
+         data-action="turbo:render@document->undo#render"
+         class="pointer-events-auto flex items-center gap-3 rounded-lg border border-stone-700 dark:border-stone-300 bg-stone-900 dark:bg-stone-100 px-4 py-3 text-sm text-white dark:text-stone-900 shadow-xl">
+      <p class="min-w-0 flex-1 break-words">
+        <%= decision.approve? ? "Approving" : "Rejecting" %> <strong>@<%= username %></strong>
+        <span data-undo-target="countdown" aria-hidden="true" class="tabular-nums opacity-75"></span>
+      </p>
+      <%= button_to "Undo", registration_request_decision_path(decision.registration_request), method: :delete,
+            "aria-label": "Undo: #{decision.action} @#{username}",
+            data: { undo_target: "button" },
+            class: "rounded border border-stone-500 px-3 py-1 font-medium hover:bg-stone-800 dark:hover:bg-white #{focus_ring_classes}" %>
+    </div>
+  <% end %>
+</div>

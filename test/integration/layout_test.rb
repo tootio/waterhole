@@ -264,12 +264,12 @@ class LayoutTest < ActionDispatch::IntegrationTest
   # element. Subscribing the layout to the queue's refresh stream instead would
   # keep the count just as true and refresh every page to do it -- including one
   # a moderator is typing into.
-  test "pages other than the queue subscribe only to the badge stream" do
+  test "pages other than the queue subscribe only to the badge and the moderator's own decisions" do
     sign_in_as moderators(:avery)
 
     get keyword_rules_path
 
-    assert_select "turbo-cable-stream-source", count: 1
+    assert_select "turbo-cable-stream-source", count: 2
     assert_select "#queue_badge", count: 1
   end
 
@@ -278,8 +278,8 @@ class LayoutTest < ActionDispatch::IntegrationTest
 
     get root_path
 
-    assert_select "turbo-cable-stream-source", { count: 2 },
-      "the badge's stream and the queue's own"
+    assert_select "turbo-cable-stream-source", { count: 3 },
+      "the badge's stream, the moderator's own decisions and the queue's own"
   end
   # The shell only. Pinning dark: classes on feature views would make every palette
   # tweak a test edit; this catches the regression that matters -- a build or a

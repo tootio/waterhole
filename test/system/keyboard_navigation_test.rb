@@ -143,12 +143,8 @@ class KeyboardNavigationTest < ApplicationSystemTestCase
     assert_not_empty ordered_ids
     ordered_requests = RegistrationRequest.where(id: ordered_ids).in_order_of(:id, ordered_ids).to_a
 
-    # DecisionsController pushes every reject straight to Mastodon (see its own
-    # comment: "inline rather than queueing it"), so each request in the list
-    # needs its own stub -- one real HTTP call per "r" press below.
-    ordered_requests.each do |request|
-      stub_decision(request.instance, id: request.mastodon_account_id, action: "reject")
-    end
+    # A colleague's claim would ask first: see undo_test.rb.
+    RegistrationRequest.where(id: ordered_ids).update_all(claimed_by_id: nil, claimed_at: nil)
 
     first_in_list = ordered_requests.shift
     visit registration_request_path(first_in_list)
@@ -159,16 +155,17 @@ class KeyboardNavigationTest < ApplicationSystemTestCase
 
     rejected_request = first_in_list
     ordered_requests.each do |request|
-      press_and_wait "r", :tab, :return
+      press_and_wait "r"
 
       rejected_request = request
       assert_text "@#{request.username}"
     end
 
-    press_and_wait "r", :tab, :return
+    press_and_wait "r"
 
-    assert_text "0 pending"
-    assert_text "Rejected @#{rejected_request.username}"
+    assert_text "Registration requests"
+    within("#undo_tray") { assert_text "Rejecting @#{rejected_request.username}" }
+    assert_equal ordered_ids.size, Decision.state_held.action_reject.count
     assert page.evaluate_script("window.__systemTestLoaded"),
            "navigating with \"j\" reloaded the page instead of updating it in place"
   end

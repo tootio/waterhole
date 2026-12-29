@@ -53,22 +53,24 @@ class SyncInstanceJob < ApplicationJob
     else
       # A partial run is not a successful sync, and saying otherwise
       # would hide a stuck instance behind a fresh timestamp.
-      instance.update!(last_sync_error: @run.error_message, last_sync_error_at: Time.current)
+      instance.update!(last_sync_error: explain(@walk_error), last_sync_error_at: Time.current)
     end
   rescue Mastodon::Unauthorized, Mastodon::Forbidden => e
     # The borrowed token is dead, or its owner no longer has the role to list
     # pending accounts. Either way it is no use to sync: invalidate it and hand
     # sync to someone else.
     @client_moderator&.invalidate_token!
-    fail_run(e, "Sync token rejected by #{instance.domain}; rotated to another moderator.")
+    fail_run(e.message, "#{instance.domain} no longer accepts the sign-in Waterhole was syncing with. " \
+      "The next sync uses another moderator's, if there is one.")
     raise
   rescue Mastodon::Error => e
-    fail_run(e, e.message)
+    fail_run(e.message, explain(e))
     raise
   rescue StandardError => e
     # A bug rather than Mastodon misbehaving. Without this the run stayed
     # "running" forever and the instance page showed no error at all.
-    fail_run(e, "Sync crashed: #{e.class}: #{e.message}")
+    fail_run("Sync crashed: #{e.class}: #{e.message}",
+      "Something went wrong in Waterhole while syncing. The problem is not on #{instance.domain}.")
     raise
   end
 
@@ -79,7 +81,7 @@ class SyncInstanceJob < ApplicationJob
   def build_client
     @client_moderator = instance.sync_token_holder
     unless @client_moderator
-      instance.update!(last_sync_error: "No moderator token available to sync with.",
+      instance.update!(last_sync_error: "Waterhole has no working moderator sign-in to sync with. A moderator needs to sign in again.",
         last_sync_error_at: Time.current)
       return nil
     end
@@ -107,7 +109,8 @@ class SyncInstanceJob < ApplicationJob
     rescue Mastodon::Unauthorized, Mastodon::Forbidden
       raise
     rescue Mastodon::Error => e
-      run.update!(error_message: "Walk failed after #{pages} page(s): #{e.message}")
+      @walk_error = e
+      run.update!(error_message: "Stopped after #{pages} #{"page".pluralize(pages)}: #{e.message}")
       [ seen, false ]
     ensure
       mark_seen(seen)
@@ -222,8 +225,24 @@ class SyncInstanceJob < ApplicationJob
   # Loaded once per run: one query instead of one per pending account.
   def purged_ids = @purged_ids ||= instance.purged_registrations.pluck(:mastodon_account_id).to_set
 
-  def fail_run(error, message)
-    run&.update(status: "failed", finished_at: Time.current, error_message: error.message)
+  # What moderators read above their queue. The technical detail is for whoever
+  # looks into it, and stays in the sync history.
+  def explain(error)
+    case error
+    when Mastodon::ConnectionError
+      "Waterhole can't reach #{instance.domain}. It keeps trying."
+    when Mastodon::RateLimited
+      "#{instance.domain} is limiting how often Waterhole may ask it. Waterhole tries again later."
+    when Mastodon::ServerError
+      "#{instance.domain} answered with an error. Waterhole keeps trying."
+    else
+      "#{instance.domain} gave an answer Waterhole didn't expect. Waterhole keeps trying."
+    end
+  end
+
+  # detail goes to the sync history, message to the queue and the herd's page.
+  def fail_run(detail, message)
+    run&.update(status: "failed", finished_at: Time.current, error_message: detail)
     instance.update(last_sync_error: message, last_sync_error_at: Time.current)
   end
 end

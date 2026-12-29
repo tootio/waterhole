@@ -115,6 +115,15 @@
 
     <%= render "shared/footer" %>
 
+    <% if signed_in? && current_moderator.consent_current? %>
+      <%= turbo_stream_from current_moderator, :decisions %>
+      <div class="pointer-events-none fixed inset-x-0 bottom-[env(safe-area-inset-bottom)] z-30 mx-auto max-w-md space-y-2 p-4">
+        <%# permanent: these arrive once, and stay until they are dismissed. %>
+        <div id="decision_problems" data-turbo-permanent data-controller="dismiss" class="max-h-[40dvh] space-y-2 overflow-y-auto"></div>
+        <%= render "shared/undo_tray", moderator: current_moderator %>
+      </div>
+    <% end %>
+
     <% if signed_in? %>
       <%= render "shared/help_dialog" %>
       <%= render "shared/confirm_dialog" %>

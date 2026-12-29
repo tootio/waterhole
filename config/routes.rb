@@ -26,7 +26,7 @@ Rails.application.routes.draw do
       get :previous
     end
     resource  :claim,    only: %i[create destroy]
-    resource  :decision, only: :create
+    resource  :decision, only: %i[create destroy] # destroy: undo, while it is held
     # Clears the applicant's personal data here; sync never imports it again.
     resource  :purge,    only: :create
     resources :notes,    only: :create

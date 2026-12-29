@@ -73,7 +73,7 @@ class FilterSelectsTest < ApplicationSystemTestCase
     [ "Join reason", "Profile note", "Display name" ].each do |label|
       find(".ts-control .item", text: label).find(".remove").click
     end
-    click_on "Update Keyword rule"
+    click_on "Save"
 
     assert_text "Rule updated."
     assert_equal %w[username], @smaller.reload.fields

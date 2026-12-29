@@ -1,9 +1,11 @@
 <%# Submits itself as you type, debounced, into the queue frame. %>
 <%= form_with url: root_path, method: :get, data: {
-      turbo_frame: "queue", controller: "auto-submit", auto_submit_delay_value: 300
-    }, class: "mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3" do |f| %>
+      turbo_frame: "queue", controller: "auto-submit filters", auto_submit_delay_value: 300,
+      filters_defaults_value: queue_filter_defaults,
+      action: "change->filters#render turbo:render@document->filters#render"
+    }, class: "group mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3" do |f| %>
 
-  <div class="min-w-56 flex-1">
+  <div class="min-w-0 sm:min-w-56 flex-1">
     <div class="flex items-center justify-between gap-3">
       <%= f.label :search, "Search", class: "block text-xs font-medium text-stone-600 dark:text-stone-300" %>
       <%= link_to search_help_path, data: { action: "modal#open" }, aria: { label: "Search help" },
@@ -17,6 +19,14 @@
           class: "mt-1 w-full rounded border border-stone-300 dark:border-stone-700 px-2 py-1.5 text-sm" %>
   </div>
 
+  <button type="button" data-filters-target="toggle" data-action="filters#toggle"
+          aria-expanded="false" aria-controls="queue_filters"
+          class="<%= button_classes(:outline, "px-3 py-1.5 text-sm whitespace-nowrap sm:hidden noscript:hidden") %>">Filters<span data-filters-target="count"></span></button>
+
+  <%# On a phone, a block of its own below the search. From sm on (contents),
+      these sit in the form's own row as if this were not here. Without
+      JavaScript nothing could open them, so they stay open. %>
+  <div id="queue_filters" class="flex w-full flex-wrap items-end gap-3 sm:contents max-sm:not-noscript:not-group-data-open:hidden">
   <div class="relative min-w-48" data-controller="tom-select" data-tom-select-placeholder-value="Any status">
     <%= f.label :status, "Status", class: "block text-xs font-medium text-stone-600 dark:text-stone-300" %>
     <%# include_hidden stays: an emptied select must still say "any status", not fall back to pending. %>
@@ -86,6 +96,8 @@
           options_for_select([ %w[Newest newest], %w[Oldest oldest], [ "Most flagged", "risk" ] ], query.filters[:sort]),
           {}, data: { action: "change->auto-submit#submit" },
           class: "mt-1 rounded border border-stone-300 dark:border-stone-700 px-2 py-1.5 text-sm" %>
+  </div>
+
   </div>
 
   <noscript><%= f.submit "Filter", class: button_classes(:solid, "px-3 py-1.5 text-sm") %></noscript>

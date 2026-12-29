@@ -37,7 +37,7 @@ module RegistrationRequests
       relation = apply_flags(relation)
       relation = apply_watchwords(relation) if filters[:watchword].present?
       relation = relation.search(filters[:search])
-      apply_sort(relation).includes(:flags, :claimed_by, :instance)
+      apply_sort(relation).includes(:flags, :claimed_by, :instance, :decision)
     end
 
     def active? = filters.except(*DEFAULT.keys) != {} || filters != DEFAULT

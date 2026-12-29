@@ -330,6 +330,17 @@ class SyncInstanceJobTest < ActiveSupport::TestCase
       "a failed walk must not look like a clean sync"
   end
 
+  test "moderators read what is wrong, and the sync history keeps the detail" do
+    stub_request(:get, "#{@instance.base_url}/api/v2/admin/accounts")
+      .with(query: hash_including({ "status" => "pending" }))
+      .to_raise(Faraday::ConnectionFailed.new("getaddrinfo: nodename nor servname provided"))
+
+    SyncInstanceJob.perform_now(@instance)
+
+    assert_equal "Waterhole can't reach #{@instance.domain}. It keeps trying.", @instance.reload.last_sync_error
+    assert_match(/Stopped after 0 pages: .*getaddrinfo/, @instance.sync_runs.order(:started_at).last.error_message)
+  end
+
   # A moderator clearing the whole queue in Mastodon's admin UI is a normal
   # thing to do, not a data problem.
   test "resolves a queue that was emptied upstream all at once" do
@@ -417,7 +428,8 @@ class SyncInstanceJobTest < ActiveSupport::TestCase
     run = @instance.sync_runs.order(:started_at).last
     assert_equal "failed", run.status
     assert run.finished_at
-    assert_match(/TypeError: boom/, @instance.reload.last_sync_error)
+    assert_match(/TypeError: boom/, run.error_message)
+    assert_match(/went wrong in Waterhole/, @instance.reload.last_sync_error)
   end
 
   test "does nothing for an instance that is not admitted" do

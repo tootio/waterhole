@@ -1,11 +1,13 @@
 import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
+import { decisionInFlight } from "lib/decision_in_flight"
 import { isTyping } from "lib/typing"
 
 // Keyboard shortcuts for a single registration request's page:
 //   j / k  next / previous in the list (only when the request is in one)
 //   c      claim / release
-//   a / r  approve / reject and advance to the next in the list
+//   a / r  approve / reject and advance to the next in the list (undo_controller.js
+//          takes "u" to undo)
 //   n      jump to the note composer
 export default class extends Controller {
   static targets = ["approveAndNextForm", "rejectAndNextForm", "noteInput", "claimBanner"]
@@ -26,6 +28,10 @@ export default class extends Controller {
   handle(event) {
     if (isTyping()) return
     if (event.metaKey || event.ctrlKey || event.altKey) return
+    // The warning about a colleague's claim: a or r must not decide behind it.
+    if (document.querySelector("dialog[open]")) return
+    // A key held down must not work through the queue: these decide without asking.
+    if (["a", "r"].includes(event.key) && (event.repeat || decisionInFlight())) return
 
     switch (event.key) {
       case "k": if (this.hasPreviousUrlValue) Turbo.visit(this.previousUrlValue); break

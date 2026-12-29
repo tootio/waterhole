@@ -9,6 +9,7 @@
         data: { controller: "note-composer", action: "turbo:submit-end->note-composer#reset" } do |f| %>
     <%= f.hidden_field :parent_id, value: parent&.id %>
     <%= f.text_area :body, rows: parent ? 2 : 3,
+          aria: { label: parent ? "Reply" : "Note for the other moderators" },
           placeholder: parent ? "Reply…" : "Add a note for the other moderators…",
           data: {
             note_composer_target: "input",

@@ -43,7 +43,7 @@
   </label>
 
   <div class="flex gap-3">
-    <%= f.submit class: button_classes(:solid, "px-4 py-2 text-sm") %>
+    <%= f.submit email_template.new_record? ? "Add template" : "Save", class: button_classes(:solid, "px-4 py-2 text-sm") %>
     <%= link_to "Cancel", email_templates_path, class: button_classes(:outline, "px-4 py-2 text-sm") %>
   </div>
 <% end %>

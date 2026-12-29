@@ -166,6 +166,11 @@ class RegistrationRequest < ApplicationRecord
 
   def claim_stale? = claimed? && claimed_at < STALE_CLAIM_AFTER.ago
 
+  # As long as the claim is fresh. After that, anyone may take over.
+  def being_reviewed_by_other_than?(moderator)
+    claimed? && claimed_by_id != moderator.id && !claim_stale?
+  end
+
   def resolved? = RESOLVED_STATUSES.include?(status)
 
   # Whether the next move is a moderator's rather than the applicant's: the email

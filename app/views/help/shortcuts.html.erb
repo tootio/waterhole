@@ -15,8 +15,11 @@
         [ %w[k], "Go to the previous request in the list" ],
         [ %w[c], "Claim or release this request" ],
         [ %w[a], "Approve and move to the next request" ],
-        [ %w[r Tab Enter], "Reject and move to the next request" ],
+        [ %w[r], "Reject and move to the next request" ],
         [ %w[n], "Jump to the note composer" ]
+      ] },
+    { title: "Everywhere", shortcuts: [
+        [ %w[u], "Undo your latest decision, within #{Decision::UNDO_FOR.in_seconds.to_i} seconds" ]
       ] },
     { title: "Note & reply composer", shortcuts: [
         [ ["⌘ / Ctrl + Enter"], "Submit the note or reply" ]

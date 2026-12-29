@@ -1,0 +1,9 @@
+<%# A decision that did not go through, told to whoever made it: by then they are
+    usually on another page. %>
+<div role="status" class="pointer-events-auto flex items-start gap-3 rounded-lg border px-4 py-3 text-sm shadow-xl <%= flash_class(:alert) %>">
+  <p class="min-w-0 flex-1 break-words">
+    <%= message %>
+    <%= link_to "Open @#{registration_request.username}", registration_request_path(registration_request), class: "font-medium underline" %>
+  </p>
+  <button type="button" data-action="dismiss#close" class="rounded opacity-60 hover:opacity-100 <%= focus_ring_classes %>" aria-label="Dismiss">&times;</button>
+</div>

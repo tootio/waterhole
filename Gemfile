@@ -68,7 +68,7 @@ gem "faraday-retry", "~> 2.4"
 
 # Ruby 3.4 unbundled csv from the default gems; parsing the IFTAS DNI export
 # needs it explicitly declared.
-gem "csv", "~> 3.3"
+gem "csv", "~> 3.4"
 
 gem "webmock", "~> 6.0", group: :test
 
